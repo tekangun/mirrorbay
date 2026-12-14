@@ -1,6 +1,7 @@
 // MirrorBay: the app in the Dock. Device windows (scrcpy) run as background apps without Dock
 // icons of their own; right-click MirrorBay in the Dock to pick devices, bring a window to the
-// front or open a device's commands. Clicking the icon runs the usual flow (mirror / pick devices).
+// front or open a device's commands. Clicking the icon brings the mirror window forward (several:
+// shows the same menu), or with nothing mirrored runs the usual flow (mirror / pick devices).
 // The work is done by mirrorbay.sh in Contents/Resources.
 import AppKit
 
@@ -38,7 +39,14 @@ func run(_ args: [String], done: ((String) -> Void)? = nil) {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var devices: [Device] = []
     var refreshing = false
-    var launchFlowDone = false
+    var flowRunning = false
+
+    // The usual flow (mirror one device / ask which ones); never two of its dialogs at once
+    func startFlow() {
+        guard !flowRunning else { return }
+        flowRunning = true
+        run([]) { [weak self] _ in self?.flowRunning = false; self?.refresh() }
+    }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         buildMainMenu()
@@ -48,16 +56,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.refresh() }
         // Same as before: opening the app mirrors (one device) or asks which devices,
         // unless devices are already mirrored (e.g. MirrorBay was restarted)
-        run(["--list"]) { text in
+        run(["--list"]) { [unowned self] text in
             let mirrored = text.split(separator: "\n").contains { $0.split(separator: "\t").count > 4 }
-            if !mirrored { run([]) }
+            if !mirrored { self.startFlow() }
         }
     }
 
     // Click on the Dock icon while running
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        run([])
+        let mirrored = devices.compactMap { $0.pid }
+        if mirrored.count == 1 {
+            bringToFront(mirrored[0])
+        } else if mirrored.count > 1, let menu = applicationDockMenu(sender) {
+            // macOS lets us hand the focus to one app only, so let the user pick the window
+            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        } else {
+            startFlow()
+        }
         return false
+    }
+
+    // Device windows belong to other (background) processes. macOS only lets the active app pass
+    // the focus on, so become active first, then hand it over.
+    func bringToFront(_ pid: pid_t) {
+        guard let target = NSRunningApplication(processIdentifier: pid) else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        var tries = 0
+        func handOver() {
+            if !NSApp.isActive && tries < 10 {
+                tries += 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { handOver() }
+                return
+            }
+            if #available(macOS 14, *) {
+                NSApp.yieldActivation(to: target)
+                if target.activate(from: .current, options: [.activateAllWindows]) { return }
+            }
+            target.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+        }
+        handOver()
     }
 
     // Closing MirrorBay closes the device windows it runs
@@ -145,8 +182,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Not mirrored: start it. Mirrored: bring its window to the front (it has no Dock icon to click).
     @objc func deviceClicked(_ i: NSMenuItem) {
         guard let s = i.representedObject as? String, let d = devices.first(where: { $0.serial == s }) else { return }
-        if let pid = d.pid, let app = NSRunningApplication(processIdentifier: pid) {
-            app.activate(options: [])
+        if let pid = d.pid {
+            bringToFront(pid)
         } else {
             run(["--mirror", s]) { [weak self] _ in self?.refresh() }
         }

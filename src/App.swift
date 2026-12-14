@@ -1,7 +1,7 @@
 // MirrorBay: the app in the Dock. Device windows (scrcpy) run as background apps without Dock
 // icons of their own; right-click MirrorBay in the Dock to pick devices, bring a window to the
-// front or open a device's commands. Clicking the icon brings the mirror window forward (several:
-// shows the same menu), or with nothing mirrored runs the usual flow (mirror / pick devices).
+// front or open a device's commands. Clicking the icon brings every mirror window forward, or with
+// nothing mirrored runs the usual flow (mirror / pick devices).
 // The work is done by mirrorbay.sh in Contents/Resources.
 import AppKit
 
@@ -62,39 +62,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // Click on the Dock icon while running
+    // Click on the Dock icon while running: show every mirror window (restoring minimized ones),
+    // or with nothing mirrored run the usual flow
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         let mirrored = devices.compactMap { $0.pid }
-        if mirrored.count == 1 {
-            bringToFront(mirrored[0])
-        } else if mirrored.count > 1, let menu = applicationDockMenu(sender) {
-            // macOS lets us hand the focus to one app only, so let the user pick the window
-            menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-        } else {
-            startFlow()
-        }
+        if mirrored.isEmpty { startFlow() } else { bringToFront(mirrored) }
         return false
     }
 
-    // Device windows belong to other (background) processes. macOS only lets the active app pass
-    // the focus on, so become active first, then hand it over.
-    func bringToFront(_ pid: pid_t) {
-        guard let target = NSRunningApplication(processIdentifier: pid) else { return }
-        NSApp.activate(ignoringOtherApps: true)
-        var tries = 0
-        func handOver() {
-            if !NSApp.isActive && tries < 10 {
-                tries += 1
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { handOver() }
-                return
+    // Device windows belong to other (background) processes. Opening their app bundle through
+    // LaunchServices activates them and sends a "reopen", on which SDL restores a minimized window.
+    // One after the other, so the last one ends up on top.
+    func bringToFront(_ pids: [pid_t]) {
+        let apps = pids.compactMap { NSRunningApplication(processIdentifier: $0) }
+        func next(_ i: Int) {
+            guard i < apps.count, let url = apps[i].bundleURL else { return }
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in
+                DispatchQueue.main.async { next(i + 1) }
             }
-            if #available(macOS 14, *) {
-                NSApp.yieldActivation(to: target)
-                if target.activate(from: .current, options: [.activateAllWindows]) { return }
-            }
-            target.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
         }
-        handOver()
+        next(0)
     }
 
     // Closing MirrorBay closes the device windows it runs
@@ -183,7 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func deviceClicked(_ i: NSMenuItem) {
         guard let s = i.representedObject as? String, let d = devices.first(where: { $0.serial == s }) else { return }
         if let pid = d.pid {
-            bringToFront(pid)
+            bringToFront([pid])
         } else {
             run(["--mirror", s]) { [weak self] _ in self?.refresh() }
         }

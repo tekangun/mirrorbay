@@ -17,7 +17,7 @@ MirrorBay is a small macOS front end for [scrcpy](https://github.com/Genymobile/
 ### Features
 
 - **One click, every device.** Finds devices on USB and on the network (Android 11+ wireless debugging, via Bonjour) and remembers wireless addresses. A phone that is on both USB and Wi-Fi is listed once.
-- **Named in the Dock.** Every device shows up in the Dock and the menu bar with its own name ("Galaxy A31", "Pixel 9"), not as a row of identical "scrcpy" icons.
+- **One icon in the Dock.** Device windows don't crowd the Dock with icons of their own. Right-click MirrorBay in the Dock to see your devices: pick one to mirror it (or to bring its window to the front), mirror all, open a device's commands, switch a USB device to Wi-Fi or pair a new one. Quitting MirrorBay closes its device windows.
 - **Side button panel.** A slim bar sticks to the side of each mirror window and follows it around:
   phone screen on/off · lock · screenshot · screen recording · home · back · recent apps · notifications · volume · more commands.
   Hover a button to see what it does.
@@ -54,6 +54,7 @@ The apps are signed ad hoc. If macOS blocks the first launch, right-click the ap
 | | |
 |---|---|
 | Mirror | Open **MirrorBay**. Pick devices, or "Mirror all". |
+| Dock menu | Right-click MirrorBay in the Dock: devices (✓ = mirrored), Mirror All, Device Commands, Switch to Wireless, Pair, Refresh. |
 | Panel | Buttons next to each window. The first one switches the phone screen on/off (the mirror restarts for a second). |
 | Keyboard | With the mirror window in front: ⌘O screen off, ⌘⇧O screen on, ⌘H home, ⌘B back, ⌘S recents, ⌘↑/⌘↓ volume, ⌘R rotate. Full list in the command menu. |
 | Wireless | "Pair a new device wirelessly…" once per device, then it connects on its own. |
@@ -79,7 +80,8 @@ Everything lives in `~/.config/mirrorbay/`:
 | `screen-on` | serials whose phone screen stays on while mirroring (toggle from the command menu) |
 | `wireless-addresses` | known `ip:port` addresses |
 | `windows/` | last window frame per device |
-| `apps/` | the small per-device app bundles that give each device its Dock name |
+| `apps/` | the small per-device app bundles scrcpy runs from |
+| `cache/` | device names, so the Dock menu opens instantly |
 | `last.log` | log of the last runs |
 
 `MIRRORBAY_LANG=en` or `tr` forces the language.
@@ -87,7 +89,8 @@ Everything lives in `~/.config/mirrorbay/`:
 ### How it works
 
 - `src/mirrorbay.sh` does the work: finds devices with adb and Bonjour, starts scrcpy, runs commands through adb, and shows dialogs with AppleScript.
-- For the Dock name, scrcpy runs from a tiny per-device `.app` bundle (a hard link to the scrcpy binary plus an `Info.plist` with the device's name), launched through LaunchServices.
+- `src/App.swift` is the app in the Dock: it keeps the device list fresh and builds the Dock menu, and calls `mirrorbay.sh` for the work.
+- scrcpy runs from a tiny per-device `.app` bundle (a hard link to the scrcpy binary plus an `Info.plist` with the device's name) as a background app (`LSUIElement`, `SDL_MAC_BACKGROUND_APP`), so it gets no Dock icon of its own.
 - `src/Panel.swift` is the side panel: a non-activating window that follows the mirror window via `CGWindowListCopyWindowInfo` and quits when scrcpy exits.
 - `src/window-frame.js` reads the window frame so it can be restored next time.
 - Phone-screen-off mode is scrcpy's `--turn-screen-off --power-off-on-close`.
@@ -109,7 +112,7 @@ MirrorBay, [scrcpy](https://github.com/Genymobile/scrcpy) için küçük bir mac
 ### Özellikler
 
 - **Tek tıkla tüm cihazlar.** USB'deki ve ağdaki cihazları bulur (Android 11+ kablosuz hata ayıklama, Bonjour ile), kablosuz adresleri hatırlar. Hem USB hem Wi-Fi'de olan telefon bir kez listelenir.
-- **Dock'ta kendi adıyla.** Her cihaz Dock'ta ve menü çubuğunda kendi adıyla görünür ("Galaxy A31", "Pixel 9"); hepsi aynı "scrcpy" simgesi olmaz.
+- **Dock'ta tek simge.** Cihaz pencereleri Dock'u kendi simgeleriyle doldurmaz. Dock'ta MirrorBay'e sağ tıklayınca cihazların listelenir: birini seçince yansıtılır (açıksa penceresi öne gelir); hepsini yansıtabilir, cihaz komutlarını açabilir, USB'deki cihazı Wi-Fi'ye geçirebilir ya da yeni cihaz eşleştirebilirsin. MirrorBay'den çıkınca cihaz pencereleri de kapanır.
 - **Yan düğme paneli.** Her yansıtma penceresinin yanına yapışan ince bir çubuk, pencereyle birlikte hareket eder:
   telefon ekranı aç/kapat · kilitle · ekran görüntüsü · ekran kaydı · ana ekran · geri · son uygulamalar · bildirimler · ses · diğer komutlar.
   Farenle düğmenin üstüne gelince ne yaptığı yazar.
@@ -146,6 +149,7 @@ Uygulamalar ad-hoc imzalıdır. macOS ilk açılışı engellerse uygulamaya sa�
 | | |
 |---|---|
 | Yansıt | **MirrorBay**'i aç. Cihazları seç ya da "Hepsini yansıt". |
+| Dock menüsü | Dock'ta MirrorBay'e sağ tıkla: cihazlar (✓ = yansıtılıyor), Hepsini Yansıt, Cihaz Komutları, Kablosuza Geçir, Eşleştir, Yenile. |
 | Panel | Her pencerenin yanındaki düğmeler. İlki telefon ekranını açar/kapatır (yansıtma bir saniyeliğine yeniden başlar). |
 | Klavye | Yansıtma penceresi öndeyken: ⌘O ekranı kapat, ⌘⇧O aç, ⌘H ana ekran, ⌘B geri, ⌘S son uygulamalar, ⌘↑/⌘↓ ses, ⌘R döndür. Tam liste komut menüsünde. |
 | Kablosuz | "Yeni cihazı kablosuz eşleştir…" her cihaz için bir kez; sonra kendiliğinden bağlanır. |
@@ -171,7 +175,8 @@ Hepsi `~/.config/mirrorbay/` altında:
 | `screen-on` | Yansıtırken telefon ekranı açık kalacak cihazlar (komut menüsünden değiştirilir) |
 | `wireless-addresses` | Bilinen `ip:port` adresleri |
 | `windows/` | Cihaz başına son pencere konumu ve boyutu |
-| `apps/` | Her cihaza Dock adını veren küçük uygulama paketleri |
+| `apps/` | scrcpy'nin içinden çalıştığı, cihaz başına küçük uygulama paketleri |
+| `cache/` | Dock menüsü hemen açılsın diye cihaz adları |
 | `last.log` | Son çalıştırmaların kaydı |
 
 `MIRRORBAY_LANG=en` ya da `tr` dili zorlar.
@@ -179,7 +184,8 @@ Hepsi `~/.config/mirrorbay/` altında:
 ### Nasıl çalışır
 
 - İşi `src/mirrorbay.sh` yapar: cihazları adb ve Bonjour ile bulur, scrcpy'yi başlatır, komutları adb ile gönderir, pencereleri AppleScript ile gösterir.
-- Dock adı için scrcpy, cihaz başına küçük bir `.app` paketinin içinden çalışır (scrcpy dosyasına sabit bağlantı ve cihazın adını taşıyan bir `Info.plist`) ve LaunchServices ile açılır.
+- `src/App.swift` Dock'taki uygulamadır: cihaz listesini güncel tutar, Dock menüsünü kurar, işi `mirrorbay.sh`'ye yaptırır.
+- scrcpy, cihaz başına küçük bir `.app` paketinin içinden (scrcpy dosyasına sabit bağlantı ve cihazın adını taşıyan bir `Info.plist`) arka plan uygulaması olarak çalışır (`LSUIElement`, `SDL_MAC_BACKGROUND_APP`), bu yüzden Dock'ta kendi simgesi olmaz.
 - `src/Panel.swift` yan paneldir: öne gelmeyen bir pencere, yansıtma penceresini `CGWindowListCopyWindowInfo` ile izler ve scrcpy kapanınca kendisi de kapanır.
 - `src/window-frame.js` pencere konumunu okur ki bir sonraki açılışta geri yüklensin.
 - Telefon ekranı kapalı mod, scrcpy'nin `--turn-screen-off --power-off-on-close` seçenekleridir.

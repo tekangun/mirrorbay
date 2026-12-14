@@ -5,9 +5,11 @@
 #   mirrorbay.sh --all           mirror every connected device without asking
 #   mirrorbay.sh --commands [s]  device command menu (screen on/off, screenshot, …)
 #   mirrorbay.sh --action <serial> <action>   fast path used by the side panel buttons
+#   mirrorbay.sh --list | --scan | --mirror <s> | --stop-all | --pair | --to-wifi <s>   used by the Dock menu
 #
 # Every device gets its own tiny .app bundle (~/.config/mirrorbay/apps/<serial>/<Name>.app)
-# that runs scrcpy, so the Dock and the menu bar show the device's name instead of "scrcpy".
+# that runs scrcpy as a background app: it has no Dock icon of its own, the MirrorBay app's
+# Dock menu lists the devices instead.
 # Rename a device: add "SERIAL=Any Name" to ~/.config/mirrorbay/names.
 #
 # The UI is English or Turkish, following the macOS language (override: MIRRORBAY_LANG=en|tr).
@@ -16,11 +18,12 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/Applications/scrcpy:$PATH"
 STATE_DIR="$HOME/.config/mirrorbay"
 KNOWN="$STATE_DIR/wireless-addresses"   # known ip:port list
 NAMES="$STATE_DIR/names"                # SERIAL=Name (optional, edit by hand)
-APPS="$STATE_DIR/apps"                  # per-device Dock bundles
+APPS="$STATE_DIR/apps"                  # per-device app bundles
+CACHE="$STATE_DIR/cache"                # adb serial → hardware serial + name (asking the device is slow)
 WIN="$STATE_DIR/windows"                # last window frame per device
 SCREENON="$STATE_DIR/screen-on"         # default is phone screen OFF while mirroring; serials here keep it on
 LOG="$STATE_DIR/last.log"
-mkdir -p "$STATE_DIR" "$APPS" "$WIN"; touch "$KNOWN" "$NAMES" "$SCREENON"
+mkdir -p "$STATE_DIR" "$APPS" "$WIN" "$CACHE"; touch "$KNOWN" "$NAMES" "$SCREENON"
 exec 2>>"$LOG"
 
 SELF="$0"
@@ -274,6 +277,17 @@ friendly_name() {
   printf '%s' "$n" | tr -d '/:"\\' | cut -c1-40
 }
 
+# "hw-serial<TAB>name" for an adb serial; cached until the names file changes
+device_info() {
+  local serial="$1" f hw name
+  f="$CACHE/$(printf '%s' "$serial" | tr -c 'A-Za-z0-9._-' '_')"
+  if [ -s "$f" ] && [ "$f" -nt "$NAMES" ]; then cat "$f"; return; fi
+  hw=$(tlimit 4 adb -s "$serial" shell getprop ro.serialno </dev/null | tr -d '\r'); hw="${hw:-$serial}"
+  name=$(friendly_name "$serial" "$hw")
+  [ -n "$name" ] && printf '%s\t%s\n' "$hw" "$name" > "$f"
+  printf '%s\t%s\n' "$hw" "$name"
+}
+
 # "serial<TAB>label<TAB>name<TAB>hw-serial" lines; a phone on both USB and Wi-Fi is listed once (USB wins)
 list_devices() {
   local serial hw name kind
@@ -281,8 +295,7 @@ list_devices() {
     adb devices | awk 'NR>1 && $2=="device" {print $1}' | while read -r serial; do
       case "$serial" in *:*|*_adb-tls-connect*) kind=wifi ;; *) kind=usb ;; esac
       [ "$kind" = "$pass" ] || continue
-      hw=$(tlimit 4 adb -s "$serial" shell getprop ro.serialno </dev/null | tr -d '\r')
-      name=$(friendly_name "$serial" "${hw:-$serial}")
+      IFS=$'\t' read -r hw name <<< "$(device_info "$serial")"
       echo "$pass	$serial	${hw:-$serial}	$name"
     done
   done | awk -F'\t' -v u="$K_USB" -v w="$K_WIFI" '!seen[$3]++ {
@@ -295,8 +308,7 @@ list_devices() {
 device_line() {
   local serial="$1" hw name k="$K_USB"
   case "$serial" in *:*|*_adb-tls-connect*) k="$K_WIFI" ;; esac
-  hw=$(tlimit 4 adb -s "$serial" shell getprop ro.serialno </dev/null | tr -d '\r'); hw="${hw:-$serial}"
-  name=$(friendly_name "$serial" "$hw")
+  IFS=$'\t' read -r hw name <<< "$(device_info "$serial")"
   printf '%s\t%s — %s\t%s\t%s\n' "$serial" "$name" "$k" "$name" "$hw"
 }
 
@@ -306,7 +318,7 @@ running_screenoff() { pgrep -fl -- "scrcpy.* -s $1( |$)" | grep -q -- --turn-scr
 screen_on_pref() { grep -qxF "$1" "$SCREENON"; }
 key() { adb -s "$1" shell input keyevent "$2" </dev/null >/dev/null 2>&1; }
 
-# Per-device .app bundle so the Dock and the menu bar show the device's name
+# Per-device .app bundle: names the scrcpy process after the device and keeps it out of the Dock
 device_app() {
   local name="$1" hw="$2" dir app plist id want
   dir="$APPS/$(printf '%s' "$hw" | tr -c 'A-Za-z0-9._-' '_')"
@@ -334,6 +346,7 @@ device_app() {
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>1.0</string>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>LSUIElement</key><true/>
 </dict>
 </plist>
 EOF
@@ -388,8 +401,9 @@ mirror() {
   # window closes the device is left locked instead of lighting up (scrcpy would turn it back on)
   [ "$off" = 1 ] && wopts="$wopts --turn-screen-off --power-off-on-close"
   nohup bash -c "$(declare -f watch_window); WIN=$(printf %q "$WIN") RES_DIR=$(printf %q "$RES_DIR") watch_window $(printf %q "$serial") $(printf %q "$hw") $off" >/dev/null 2>&1 &
-  # Launch through LaunchServices so the Dock uses the bundle's name
+  # Launch through LaunchServices; SDL_MAC_BACKGROUND_APP keeps SDL from giving it a Dock icon
   open -n "$app" \
+    --env "SDL_MAC_BACKGROUND_APP=1" \
     --env "SCRCPY_SERVER_PATH=$SCRCPY_SERVER_PATH" --env "ADB=$ADB" \
     --env "SCRCPY_ICON_PATH=$SCRCPY_ICON" --env "ADB_MDNS_OPENSCREEN=0" \
     --stdout "$LOG" --stderr "$LOG" \
@@ -585,6 +599,22 @@ if [ "$1" = "--action" ]; then
   esac
   exit 0
 fi
+
+# Dock menu (MirrorBay app): quick modes without dialogs
+case "$1" in
+  --list)       # serial<TAB>label<TAB>name<TAB>hw<TAB>scrcpy pid (empty if not mirrored)
+    list_devices | while IFS=$'\t' read -r s l n h; do
+      printf '%s\t%s\t%s\t%s\t%s\n' "$s" "$l" "$n" "$h" "$(pgrep -f -- "scrcpy.* -s $s( |$)" | head -1)"
+    done; exit 0 ;;
+  --scan)       rm -f "$CACHE"/*; connect_wireless; exit 0 ;;
+  --mirror)     DEVICES=$(list_devices)
+                line=$(printf '%s\n' "$DEVICES" | awk -F'\t' -v s="$2" '$1==s' | head -1)
+                [ -n "$line" ] && { IFS=$'\t' read -r s l n h <<< "$line"; mirror "$s" "$l" "$n" "$h"; }
+                exit 0 ;;
+  --stop-all)   pkill -f -- "$APPS/.*/scrcpy -s "; exit 0 ;;
+  --pair)       pair_new; exit 0 ;;
+  --to-wifi)    usb_to_wifi "$2"; exit 0 ;;
+esac
 
 connect_wireless
 DEVICES=$(list_devices)

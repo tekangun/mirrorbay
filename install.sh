@@ -28,31 +28,41 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$BUILD/AppIcon.icns"
 
+echo "• App"
+swiftc -O -swift-version 5 "$ROOT/src/App.swift" -o "$BUILD/MirrorBay"
+
 echo "• Side panel"
 swiftc -O -swift-version 5 "$ROOT/src/Panel.swift" -o "$BUILD/mirrorbay-panel"
 
-# set_plist <app> <key> <type> <value>
-set_plist() { plutil -replace "$2" "-$3" "$4" "$1/Contents/Info.plist"; }
-finish_app() {   # <app> <bundle id> <name>
-  local app="$1"
-  cp "$BUILD/AppIcon.icns" "$app/Contents/Resources/applet.icns"
-  rm -f "$app/Contents/Resources/Assets.car"
-  plutil -remove CFBundleIconName "$app/Contents/Info.plist" 2>/dev/null || true
-  set_plist "$app" CFBundleIdentifier string "$2"
-  set_plist "$app" CFBundleName string "$3"
-  set_plist "$app" CFBundleShortVersionString string "$VERSION"
-  set_plist "$app" CFBundleVersion string "$VERSION"
-}
-
 echo "• MirrorBay.app"
-osacompile -o "$APP" "$ROOT/src/launcher.applescript"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BUILD/MirrorBay" "$APP/Contents/MacOS/"
 cp "$ROOT/src/mirrorbay.sh" "$ROOT/src/window-frame.js" "$BUILD/mirrorbay-panel" "$BUILD/AppIcon.icns" "$APP/Contents/Resources/"
 chmod +x "$APP/Contents/Resources/mirrorbay.sh"
-finish_app "$APP" io.github.tekangun.mirrorbay MirrorBay
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key><string>MirrorBay</string>
+	<key>CFBundleIdentifier</key><string>io.github.tekangun.mirrorbay</string>
+	<key>CFBundleName</key><string>MirrorBay</string>
+	<key>CFBundleDisplayName</key><string>MirrorBay</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>$VERSION</string>
+	<key>CFBundleVersion</key><string>$VERSION</string>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>tr</string></array>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+PLIST
 
 # Ad-hoc signature (no developer account needed)
 codesign -s - --force "$APP/Contents/Resources/mirrorbay-panel"
-codesign -s - --force --deep "$APP"
+codesign -s - --force "$APP"
 
 echo "• Installing into $DEST"
 mkdir -p "$DEST"

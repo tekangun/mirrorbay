@@ -113,6 +113,10 @@ final class Controller: NSObject {
         panel.setContentSize(NSSize(width: w, height: h))
 
         setupTip()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.lastSpaceChange = ProcessInfo.processInfo.systemUptime
+        }
         // 60 Hz: while the mirror window is being dragged (mouse down, or it moved a moment ago) the panel
         // follows it every frame so it stays stuck to the side; otherwise a full check every 0.15 s is enough.
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.step() }
@@ -261,9 +265,36 @@ final class Controller: NSObject {
         return CGRect(dictionaryRepresentation: d)
     }
 
+    // Minimize goes into MirrorBay instead of the Dock: the mirror runs as a background app, so a
+    // minimized window would get a Dock tile of its own. When the window leaves the screen while
+    // it still exists, the Space did not change and the app is not hidden, it was minimized:
+    // restore it without activating (LaunchServices "reopen", SDL deminiaturizes) and hide the app.
+    // Clicking MirrorBay in the Dock shows it again.
+    let scrcpyApp = NSRunningApplication(processIdentifier: scrcpyPid)
+    var lastSpaceChange: TimeInterval = 0
+    var busyUntil: TimeInterval = 0
+
+    func windowExists(_ wid: CGWindowID) -> Bool {
+        let l = CGWindowListCopyWindowInfo(.optionIncludingWindow, wid) as? [[String: Any]] ?? []
+        return !l.isEmpty
+    }
+
+    func minimizedIntoMirrorBay(_ wid: CGWindowID) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let app = scrcpyApp, let url = app.bundleURL, !app.isHidden, !app.isTerminated,
+              now > busyUntil, now - lastSpaceChange > 1.5, windowExists(wid) else { return }
+        busyUntil = now + 2
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = false
+        NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { app.hide() }
+        }
+    }
+
     func tick() {
         if kill(scrcpyPid, 0) != 0 { NSApp.terminate(nil) }
         guard let (wid, r) = scrcpyWindow() else {
+            if let old = windowID { minimizedIntoMirrorBay(old) }
             windowID = nil; panel.orderOut(nil); tipPanel.orderOut(nil); return
         }
         windowID = wid

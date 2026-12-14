@@ -17,7 +17,7 @@ MirrorBay is a small macOS front end for [scrcpy](https://github.com/Genymobile/
 ### Features
 
 - **One click, every device.** Finds devices on USB and on the network (Android 11+ wireless debugging, via Bonjour) and remembers wireless addresses. A phone that is on both USB and Wi-Fi is listed once.
-- **One icon in the Dock.** Device windows don't crowd the Dock with icons of their own. Right-click MirrorBay in the Dock to see your devices: pick one to mirror it (or to bring its window to the front), mirror all, open a device's commands, switch a USB device to Wi-Fi or pair a new one. Quitting MirrorBay closes its device windows.
+- **One icon in the Dock.** Device windows don't crowd the Dock with icons of their own. Right-click MirrorBay in the Dock to see your devices: pick one to mirror it (or to bring its window to the front), mirror all, open a device's commands, switch a USB device to Wi-Fi or pair a new one. Minimizing a device window stops its mirror instead of leaving a tile in the Dock; click MirrorBay to bring it back, in the same place. Quitting MirrorBay closes its device windows.
 - **Side button panel.** A slim bar sticks to the side of each mirror window and follows it around:
   phone screen on/off · lock · screenshot · screen recording · home · back · recent apps · notifications · volume · more commands.
   Hover a button to see what it does.
@@ -82,6 +82,7 @@ Everything lives in `~/.config/mirrorbay/`:
 | `windows/` | last window frame per device |
 | `apps/` | the small per-device app bundles scrcpy runs from |
 | `cache/` | device names, so the Dock menu opens instantly |
+| `parked` | minimized devices, mirrored again when you click MirrorBay |
 | `last.log` | log of the last runs |
 
 `MIRRORBAY_LANG=en` or `tr` forces the language.
@@ -112,7 +113,7 @@ MirrorBay, [scrcpy](https://github.com/Genymobile/scrcpy) için küçük bir mac
 ### Özellikler
 
 - **Tek tıkla tüm cihazlar.** USB'deki ve ağdaki cihazları bulur (Android 11+ kablosuz hata ayıklama, Bonjour ile), kablosuz adresleri hatırlar. Hem USB hem Wi-Fi'de olan telefon bir kez listelenir.
-- **Dock'ta tek simge.** Cihaz pencereleri Dock'u kendi simgeleriyle doldurmaz. Dock'ta MirrorBay'e sağ tıklayınca cihazların listelenir: birini seçince yansıtılır (açıksa penceresi öne gelir); hepsini yansıtabilir, cihaz komutlarını açabilir, USB'deki cihazı Wi-Fi'ye geçirebilir ya da yeni cihaz eşleştirebilirsin. MirrorBay'den çıkınca cihaz pencereleri de kapanır.
+- **Dock'ta tek simge.** Cihaz pencereleri Dock'u kendi simgeleriyle doldurmaz. Dock'ta MirrorBay'e sağ tıklayınca cihazların listelenir: birini seçince yansıtılır (açıksa penceresi öne gelir); hepsini yansıtabilir, cihaz komutlarını açabilir, USB'deki cihazı Wi-Fi'ye geçirebilir ya da yeni cihaz eşleştirebilirsin. Cihaz penceresini küçültünce Dock'ta önizleme bırakmak yerine yansıtma durur; MirrorBay'e tıklayınca aynı yerde geri gelir. MirrorBay'den çıkınca cihaz pencereleri de kapanır.
 - **Yan düğme paneli.** Her yansıtma penceresinin yanına yapışan ince bir çubuk, pencereyle birlikte hareket eder:
   telefon ekranı aç/kapat · kilitle · ekran görüntüsü · ekran kaydı · ana ekran · geri · son uygulamalar · bildirimler · ses · diğer komutlar.
   Farenle düğmenin üstüne gelince ne yaptığı yazar.
@@ -177,6 +178,7 @@ Hepsi `~/.config/mirrorbay/` altında:
 | `windows/` | Cihaz başına son pencere konumu ve boyutu |
 | `apps/` | scrcpy'nin içinden çalıştığı, cihaz başına küçük uygulama paketleri |
 | `cache/` | Dock menüsü hemen açılsın diye cihaz adları |
+| `parked` | Küçültülen cihazlar; MirrorBay'e tıklayınca yeniden yansıtılır |
 | `last.log` | Son çalıştırmaların kaydı |
 
 `MIRRORBAY_LANG=en` ya da `tr` dili zorlar.

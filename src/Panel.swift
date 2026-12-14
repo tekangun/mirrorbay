@@ -266,35 +266,30 @@ final class Controller: NSObject {
     }
 
     // Minimize goes into MirrorBay instead of the Dock: the mirror runs as a background app, so a
-    // minimized window would get a Dock tile of its own. When the window leaves the screen while
-    // it still exists, the Space did not change and the app is not hidden, it was minimized:
-    // restore it without activating (LaunchServices "reopen", SDL deminiaturizes) and hide the app.
-    // Clicking MirrorBay in the Dock shows it again.
+    // minimized window would get a Dock tile of its own, and macOS doesn't let us hide it. When the
+    // window leaves the screen while it still exists, the Space did not change and the app is not
+    // hidden, it was minimized: stop the mirror ("park" it). Clicking MirrorBay mirrors it again.
     let scrcpyApp = NSRunningApplication(processIdentifier: scrcpyPid)
     var lastSpaceChange: TimeInterval = 0
-    var busyUntil: TimeInterval = 0
+    var parked = false
 
     func windowExists(_ wid: CGWindowID) -> Bool {
         let l = CGWindowListCopyWindowInfo(.optionIncludingWindow, wid) as? [[String: Any]] ?? []
         return !l.isEmpty
     }
 
-    func minimizedIntoMirrorBay(_ wid: CGWindowID) {
+    func minimized(_ wid: CGWindowID) {
         let now = ProcessInfo.processInfo.systemUptime
-        guard let app = scrcpyApp, let url = app.bundleURL, !app.isHidden, !app.isTerminated,
-              now > busyUntil, now - lastSpaceChange > 1.5, windowExists(wid) else { return }
-        busyUntil = now + 2
-        let cfg = NSWorkspace.OpenConfiguration()
-        cfg.activates = false
-        NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { app.hide() }
-        }
+        guard !parked, let app = scrcpyApp, !app.isHidden, !app.isTerminated,
+              now - lastSpaceChange > 1.5, windowExists(wid) else { return }
+        parked = true
+        run("park")
     }
 
     func tick() {
         if kill(scrcpyPid, 0) != 0 { NSApp.terminate(nil) }
         guard let (wid, r) = scrcpyWindow() else {
-            if let old = windowID { minimizedIntoMirrorBay(old) }
+            if let old = windowID { minimized(old) }
             windowID = nil; panel.orderOut(nil); tipPanel.orderOut(nil); return
         }
         windowID = wid

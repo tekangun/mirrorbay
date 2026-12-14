@@ -5,7 +5,7 @@
 #   mirrorbay.sh --all           mirror every connected device without asking
 #   mirrorbay.sh --commands [s]  device command menu (screen on/off, screenshot, …)
 #   mirrorbay.sh --action <serial> <action>   fast path used by the side panel buttons
-#   mirrorbay.sh --list | --scan | --mirror <s> | --stop-all | --pair | --to-wifi <s>   used by the Dock menu
+#   mirrorbay.sh --list | --scan | --mirror <s> | --restore | --stop-all | --pair | --to-wifi <s>   Dock menu
 #
 # Every device gets its own tiny .app bundle (~/.config/mirrorbay/apps/<serial>/<Name>.app)
 # that runs scrcpy as a background app: it has no Dock icon of its own, the MirrorBay app's
@@ -19,11 +19,12 @@ STATE_DIR="$HOME/.config/mirrorbay"
 KNOWN="$STATE_DIR/wireless-addresses"   # known ip:port list
 NAMES="$STATE_DIR/names"                # SERIAL=Name (optional, edit by hand)
 APPS="$STATE_DIR/apps"                  # per-device app bundles
+PARKED="$STATE_DIR/parked"              # minimized devices: mirror stopped, back on a MirrorBay click
 CACHE="$STATE_DIR/cache"                # adb serial → hardware serial + name (asking the device is slow)
 WIN="$STATE_DIR/windows"                # last window frame per device
 SCREENON="$STATE_DIR/screen-on"         # default is phone screen OFF while mirroring; serials here keep it on
 LOG="$STATE_DIR/last.log"
-mkdir -p "$STATE_DIR" "$APPS" "$WIN" "$CACHE"; touch "$KNOWN" "$NAMES" "$SCREENON"
+mkdir -p "$STATE_DIR" "$APPS" "$WIN" "$CACHE"; touch "$KNOWN" "$NAMES" "$SCREENON" "$PARKED"
 exec 2>>"$LOG"
 
 SELF="$0"
@@ -316,6 +317,11 @@ is_running() { pgrep -f -- "scrcpy.* -s $1( |$)" >/dev/null; }
 # Is the running mirror in "phone screen off" mode?
 running_screenoff() { pgrep -fl -- "scrcpy.* -s $1( |$)" | grep -q -- --turn-screen-off; }
 screen_on_pref() { grep -qxF "$1" "$SCREENON"; }
+is_parked() { grep -qxF "$1" "$PARKED"; }
+unpark() { grep -vxF "$1" "$PARKED" > "$PARKED.tmp"; mv "$PARKED.tmp" "$PARKED"; }
+# Minimized: stop the mirror (a background app's minimized window would get its own Dock tile);
+# clicking MirrorBay in the Dock mirrors it again, in the same place
+park() { is_parked "$1" || echo "$1" >> "$PARKED"; pkill -f -- "scrcpy.* -s $1( |$)"; }
 key() { adb -s "$1" shell input keyevent "$2" </dev/null >/dev/null 2>&1; }
 
 # Per-device .app bundle: names the scrcpy process after the device and keeps it out of the Dock
@@ -391,6 +397,7 @@ window_opts() {
 # mirror serial label name hw [screenoff|screenon]
 mirror() {
   local serial="$1" label="$2" name="$3" hw="$4" extra="$5" app wopts off=1
+  unpark "$serial"
   if is_running "$serial"; then notify "$(fmt "$M_ALREADY" "$name")"; return; fi
   app=$(device_app "$name" "$hw")
   wopts=$(window_opts "$hw")
@@ -586,6 +593,7 @@ if [ "$1" = "--action" ]; then
     recents) key "$serial" KEYCODE_APP_SWITCH; exit 0 ;;
     volup)   key "$serial" KEYCODE_VOLUME_UP; exit 0 ;;
     voldown) key "$serial" KEYCODE_VOLUME_DOWN; exit 0 ;;
+    park)    park "$serial"; exit 0 ;;
     notifications) adb -s "$serial" shell cmd statusbar expand-notifications </dev/null >/dev/null 2>&1; exit 0 ;;
   esac
   DEVICES=$(device_line "$serial")
@@ -602,16 +610,23 @@ fi
 
 # Dock menu (MirrorBay app): quick modes without dialogs
 case "$1" in
-  --list)       # serial<TAB>label<TAB>name<TAB>hw<TAB>scrcpy pid (empty if not mirrored)
+  --list)       # serial<TAB>label<TAB>name<TAB>hw<TAB>scrcpy pid (empty if not mirrored)<TAB>1 if minimized
     list_devices | while IFS=$'\t' read -r s l n h; do
-      printf '%s\t%s\t%s\t%s\t%s\n' "$s" "$l" "$n" "$h" "$(pgrep -f -- "scrcpy.* -s $s( |$)" | head -1)"
+      p=""; is_parked "$s" && p=1
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$s" "$l" "$n" "$h" "$(pgrep -f -- "scrcpy.* -s $s( |$)" | head -1)" "$p"
     done; exit 0 ;;
+  --restore)    # mirror the minimized devices again
+    DEVICES=$(list_devices)
+    while IFS=$'\t' read -r s l n h; do
+      [ -n "$s" ] && is_parked "$s" && mirror "$s" "$l" "$n" "$h"
+    done <<< "$DEVICES"
+    : > "$PARKED"; exit 0 ;;
   --scan)       rm -f "$CACHE"/*; connect_wireless; exit 0 ;;
   --mirror)     DEVICES=$(list_devices)
                 line=$(printf '%s\n' "$DEVICES" | awk -F'\t' -v s="$2" '$1==s' | head -1)
                 [ -n "$line" ] && { IFS=$'\t' read -r s l n h <<< "$line"; mirror "$s" "$l" "$n" "$h"; }
                 exit 0 ;;
-  --stop-all)   pkill -f -- "$APPS/.*/scrcpy -s "; exit 0 ;;
+  --stop-all)   : > "$PARKED"; pkill -f -- "$APPS/.*/scrcpy -s "; exit 0 ;;
   --pair)       pair_new; exit 0 ;;
   --to-wifi)    usb_to_wifi "$2"; exit 0 ;;
 esac

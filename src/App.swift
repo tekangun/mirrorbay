@@ -1,7 +1,8 @@
 // MirrorBay: the app in the Dock. Device windows (scrcpy) run as background apps without Dock
 // icons of their own; right-click MirrorBay in the Dock to pick devices, bring a window to the
-// front or open a device's commands. Clicking the icon brings every mirror window forward, or with
-// nothing mirrored runs the usual flow (mirror / pick devices).
+// front or open a device's commands. Clicking the icon brings every mirror window forward and
+// mirrors minimized devices again (minimizing stops a mirror, see Panel.swift), or with nothing
+// mirrored runs the usual flow (mirror / pick devices).
 // The work is done by mirrorbay.sh in Contents/Resources.
 import AppKit
 
@@ -16,7 +17,18 @@ let script = Bundle.main.path(forResource: "mirrorbay", ofType: "sh")!
 struct Device {
     let serial, label, name, hw: String
     let pid: pid_t?   // scrcpy process while mirrored
+    let parked: Bool  // minimized: mirror stopped until MirrorBay is clicked
     var isUSB: Bool { !(serial.contains(":") || serial.contains("_adb-tls-connect")) }
+}
+
+/// mirrorbay.sh --list output → devices
+func parseDevices(_ text: String) -> [Device] {
+    text.split(separator: "\n").compactMap { line in
+        let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        guard f.count >= 4 else { return nil }
+        return Device(serial: f[0], label: f[1], name: f[2], hw: f[3],
+                      pid: f.count > 4 ? pid_t(f[4]) : nil, parked: f.count > 5 && f[5] == "1")
+    }
 }
 
 /// Runs mirrorbay.sh with arguments in the background; `done` gets its output on the main thread.
@@ -57,16 +69,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Same as before: opening the app mirrors (one device) or asks which devices,
         // unless devices are already mirrored (e.g. MirrorBay was restarted)
         run(["--list"]) { [unowned self] text in
-            let mirrored = text.split(separator: "\n").contains { $0.split(separator: "\t").count > 4 }
-            if !mirrored { self.startFlow() }
+            if !parseDevices(text).contains(where: { $0.pid != nil }) { self.startFlow() }
         }
     }
 
-    // Click on the Dock icon while running: show every mirror window (restoring minimized ones),
-    // or with nothing mirrored run the usual flow
+    // Click on the Dock icon while running: bring every mirror window forward and mirror the
+    // minimized devices again; with neither, run the usual flow
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        let mirrored = devices.compactMap { $0.pid }
-        if mirrored.isEmpty { startFlow() } else { bringToFront(mirrored) }
+        run(["--list"]) { [weak self] text in
+            guard let self = self else { return }
+            self.devices = parseDevices(text)
+            let mirrored = self.devices.compactMap { $0.pid }
+            let parked = self.devices.contains { $0.parked && $0.pid == nil }
+            if mirrored.isEmpty && !parked { self.startFlow(); return }
+            if parked { run(["--restore"]) { [weak self] _ in self?.refresh() } }
+            self.bringToFront(mirrored)
+        }
         return false
     }
 
@@ -101,12 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         run(["--list"]) { [weak self] text in
             guard let self = self else { return }
             self.refreshing = false
-            self.devices = text.split(separator: "\n").compactMap { line in
-                let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-                guard f.count >= 4 else { return nil }
-                return Device(serial: f[0], label: f[1], name: f[2], hw: f[3],
-                              pid: f.count > 4 ? pid_t(f[4]) : nil)
-            }
+            self.devices = parseDevices(text)
         }
     }
 
@@ -125,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let i = NSMenuItem(title: d.label, action: #selector(deviceClicked(_:)), keyEquivalent: "")
                 i.target = self
                 i.representedObject = d.serial
-                i.state = d.pid != nil ? .on : .off
+                i.state = d.pid != nil ? .on : (d.parked ? .mixed : .off)   // – = minimized
                 i.image = NSImage(systemSymbolName: d.isUSB ? "cable.connector" : "wifi", accessibilityDescription: nil)
                 m.addItem(i)
             }

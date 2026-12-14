@@ -43,10 +43,9 @@ cd mirrorbay
 ./install.sh
 ```
 
-This builds and installs two apps into `~/Applications` (pass another folder as the first argument to change it):
+This builds **MirrorBay** and installs it into `~/Applications` (pass another folder as the first argument, e.g. `./install.sh /Applications`). You can also move the app anywhere you like afterwards.
 
-- **MirrorBay** — mirrors your devices. With one device it opens it straight away; if it is already open, it shows the command menu. With several, it asks which ones.
-- **MirrorBay Commands** — opens the command menu directly. Handy to keep in the Dock.
+Open MirrorBay to mirror your devices. With one device it opens it straight away; if it is already open, it shows the command menu. With several, it asks which ones; the same list has "Device commands" for the command menu.
 
 The apps are signed ad hoc. If macOS blocks the first launch, right-click the app → **Open**.
 
@@ -136,10 +135,9 @@ cd mirrorbay
 ./install.sh
 ```
 
-`~/Applications` içine iki uygulama derlenip kurulur (başka bir klasör için ilk argüman olarak ver):
+**MirrorBay** derlenip `~/Applications` içine kurulur (başka bir klasör için ilk argüman olarak ver, örneğin `./install.sh /Applications`). Uygulamayı sonra istediğin yere taşıyabilirsin.
 
-- **MirrorBay**: cihazları yansıtır. Tek cihaz varsa hemen açar; zaten açıksa komut menüsünü gösterir. Birden fazla varsa hangilerini istediğini sorar.
-- **MirrorBay Commands**: komut menüsünü doğrudan açar. Dock'ta tutmak için kullanışlı.
+MirrorBay'i açınca cihazlar yansıtılır. Tek cihaz varsa hemen açar; zaten açıksa komut menüsünü gösterir. Birden fazla varsa hangilerini istediğini sorar; aynı listede komut menüsü için "Cihaz komutları" da var.
 
 Uygulamalar ad-hoc imzalıdır. macOS ilk açılışı engellerse uygulamaya sağ tıkla → **Aç**.
 

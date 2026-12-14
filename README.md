@@ -6,6 +6,8 @@
 
 **Android cihazlarını Mac'te yansıt ve yönet: her biri kendi adıyla ayrı pencerede, yanında bir düğme paneliyle.**
 
+<p align="center"><img src="docs/screenshot.jpg" width="380" alt="A MirrorBay window with the side button panel / Yan düğme paneliyle bir MirrorBay penceresi"><br><sub>Illustration · Temsili görsel</sub></p>
+
 [English](#english) · [Türkçe](#türkçe)
 
 ## English

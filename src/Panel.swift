@@ -113,7 +113,10 @@ final class Controller: NSObject {
         panel.setContentSize(NSSize(width: w, height: h))
 
         setupTip()
-        Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in self?.tick() }
+        // 60 Hz: while the mirror window is being dragged (mouse down, or it moved a moment ago) the panel
+        // follows it every frame so it stays stuck to the side; otherwise a full check every 0.15 s is enough.
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.step() }
+        RunLoop.main.add(t, forMode: .common)
         tick()
     }
 
@@ -239,9 +242,46 @@ final class Controller: NSObject {
         return nil
     }
 
+    var windowID: CGWindowID?
+    var lastFrame = CGRect.null
+    var lastMove: TimeInterval = 0
+    var steps = 0
+
+    func step() {
+        steps += 1
+        if steps % 9 == 0 { tick(); return }
+        let fast = NSEvent.pressedMouseButtons != 0 || ProcessInfo.processInfo.systemUptime - lastMove < 0.5
+        if fast, let wid = windowID, let r = frame(of: wid) { place(r) }
+    }
+
+    // Frame of one window by id: much cheaper than listing every window, so it can run every frame
+    func frame(of wid: CGWindowID) -> CGRect? {
+        guard let list = CGWindowListCopyWindowInfo(.optionIncludingWindow, wid) as? [[String: Any]],
+              let d = list.first?[kCGWindowBounds as String] as? NSDictionary else { return nil }
+        return CGRect(dictionaryRepresentation: d)
+    }
+
     func tick() {
         if kill(scrcpyPid, 0) != 0 { NSApp.terminate(nil) }
-        guard let (wid, r) = scrcpyWindow() else { panel.orderOut(nil); tipPanel.orderOut(nil); return }
+        guard let (wid, r) = scrcpyWindow() else {
+            windowID = nil; panel.orderOut(nil); tipPanel.orderOut(nil); return
+        }
+        windowID = wid
+        place(r)
+        // Float while the mirror (or this panel) is frontmost; otherwise sit right above the mirror window only
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if front == scrcpyPid || front == getpid() {
+            if panel.level != .floating { panel.level = .floating }
+            if !panel.isVisible { panel.orderFrontRegardless() }
+        } else {
+            if panel.level != .normal { panel.level = .normal }
+            panel.order(.above, relativeTo: Int(wid))
+        }
+    }
+
+    // Put the panel next to the mirror window frame r (CG coordinates)
+    func place(_ r: CGRect) {
+        if r != lastFrame { lastFrame = r; lastMove = ProcessInfo.processInfo.systemUptime }
         // CG coordinates start top-left; AppKit bottom-left (relative to the main screen height)
         let mainH = NSScreen.screens.first?.frame.height ?? 0
         let size = panel.frame.size
@@ -253,16 +293,9 @@ final class Controller: NSObject {
         // Start just below the title bar
         let y = top - 32 - size.height
         let origin = NSPoint(x: x.rounded(), y: y.rounded())
-        if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
-
-        // Float while the mirror (or this panel) is frontmost; otherwise sit right above the mirror window only
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        if front == scrcpyPid || front == getpid() {
-            if panel.level != .floating { panel.level = .floating }
-            if !panel.isVisible { panel.orderFrontRegardless() }
-        } else {
-            if panel.level != .normal { panel.level = .normal }
-            panel.order(.above, relativeTo: Int(wid))
+        if panel.frame.origin != origin {
+            panel.setFrameOrigin(origin)
+            if let b = tipShownFor { showTip(for: b) }
         }
     }
 }

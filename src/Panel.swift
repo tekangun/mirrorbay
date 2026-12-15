@@ -98,6 +98,11 @@ final class Controller: NSObject {
         add("speaker.wave.3.fill", L("Volume up", "Sesi aç"), #selector(act(_:)), "volup")
         add("speaker.wave.1.fill", L("Volume down", "Sesi kıs"), #selector(act(_:)), "voldown")
         sep()
+        add("rotate.left", L("Rotate screen left (like turning the device)", "Ekranı sola çevir (cihazı çevirmiş gibi)"),
+            #selector(act(_:)), "rotate-left")
+        add("rotate.right", L("Rotate screen right (like turning the device)", "Ekranı sağa çevir (cihazı çevirmiş gibi)"),
+            #selector(act(_:)), "rotate-right")
+        sep()
         add("ellipsis.circle", L("More commands…", "Diğer komutlar…"), #selector(act(_:)), "menu")
 
         fx.addSubview(stack)

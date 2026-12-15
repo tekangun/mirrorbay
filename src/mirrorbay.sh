@@ -109,6 +109,7 @@ Başka dosya sürükle   Telefona kopyala (/sdcard/Download)"
   C_HOME="🏠 Ana ekran"; C_BACK="◀︎ Geri"; C_RECENTS="▢ Son uygulamalar"
   C_NOTIF="🔔 Bildirimleri aç"; C_QS="⚙️ Hızlı ayarları aç"
   C_VOLUP="🔊 Sesi aç"; C_VOLDN="🔉 Sesi kıs"; C_MUTE="🔇 Sesi kapat / aç"
+  C_ROT_L="↺ Ekranı sola çevir"; C_ROT_R="↻ Ekranı sağa çevir"; C_ROT_AUTO="🔄 Otomatik döndürmeyi aç"
   C_APK="📦 APK yükle…"; C_REBOOT="🔁 Cihazı yeniden başlat…"; C_POWEROFF="⏻ Cihazı kapat…"
   C_STOP="✕ Yansıtmayı durdur"; C_MIRROR="▶︎ Yansıt"; C_KEYS="⌨️ Klavye kısayolları"
   L_ALL="▶︎ Hepsini yansıt"
@@ -182,6 +183,7 @@ Drop any other file   Copy to phone (/sdcard/Download)"
   C_HOME="🏠 Home"; C_BACK="◀︎ Back"; C_RECENTS="▢ Recent apps"
   C_NOTIF="🔔 Open notifications"; C_QS="⚙️ Open quick settings"
   C_VOLUP="🔊 Volume up"; C_VOLDN="🔉 Volume down"; C_MUTE="🔇 Mute / unmute"
+  C_ROT_L="↺ Rotate screen left"; C_ROT_R="↻ Rotate screen right"; C_ROT_AUTO="🔄 Turn auto-rotate on"
   C_APK="📦 Install APK…"; C_REBOOT="🔁 Restart device…"; C_POWEROFF="⏻ Power off device…"
   C_STOP="✕ Stop mirroring"; C_MIRROR="▶︎ Mirror"; C_KEYS="⌨️ Keyboard shortcuts"
   L_ALL="▶︎ Mirror all"
@@ -323,6 +325,16 @@ unpark() { grep -vxF "$1" "$PARKED" > "$PARKED.tmp"; mv "$PARKED.tmp" "$PARKED";
 # clicking MirrorBay in the Dock mirrors it again, in the same place
 park() { is_parked "$1" || echo "$1" >> "$PARKED"; pkill -f -- "scrcpy.* -s $1( |$)"; }
 key() { adb -s "$1" shell input keyevent "$2" </dev/null >/dev/null 2>&1; }
+# Turn the device as if it were rotated by hand: lock the display rotation one step from where it
+# is now (left = counter-clockwise). Apps that only allow one orientation (and the lock screen)
+# stay as they are, just like on the device. Auto-rotate comes back from the command menu.
+rotate() {
+  local serial="$1" dir="$2" cur
+  cur=$(adb -s "$serial" shell dumpsys input </dev/null 2>/dev/null | grep -m1 'Viewport INTERNAL' | grep -o 'orientation=[0-3]' | cut -d= -f2)
+  cur="${cur:-0}"
+  if [ "$dir" = left ]; then cur=$(( (cur + 1) % 4 )); else cur=$(( (cur + 3) % 4 )); fi
+  adb -s "$serial" shell wm user-rotation lock "$cur" </dev/null >/dev/null 2>&1
+}
 
 # Per-device .app bundle: names the scrcpy process after the device and keeps it out of the Dock
 device_app() {
@@ -525,7 +537,7 @@ command_menu() {
     pref="$C_PREF_OFF"; screen_on_pref "$hw" && pref="$C_PREF_ON"
     scr="$C_SCREEN_OFF"; running_screenoff "$serial" && scr="$C_SCREEN_ON"
     items=("$scr" "$pref" "$C_UNLOCK" "$C_LOCK" "$C_SHOT" "$rec" "$C_HOME" "$C_BACK" "$C_RECENTS"
-           "$C_NOTIF" "$C_QS" "$C_VOLUP" "$C_VOLDN" "$C_MUTE" "$C_APK" "$C_REBOOT" "$C_POWEROFF")
+           "$C_NOTIF" "$C_QS" "$C_VOLUP" "$C_VOLDN" "$C_MUTE" "$C_ROT_L" "$C_ROT_R" "$C_ROT_AUTO" "$C_APK" "$C_REBOOT" "$C_POWEROFF")
     if is_running "$serial"; then items+=("$C_STOP"); else items+=("$C_MIRROR"); fi
     items+=("$C_KEYS")
     c=$(choose "$(fmt "$M_PICK_CMD" "$name")" "" "${items[@]}")
@@ -549,6 +561,9 @@ command_menu() {
       "$C_VOLUP")      key "$serial" KEYCODE_VOLUME_UP ;;
       "$C_VOLDN")      key "$serial" KEYCODE_VOLUME_DOWN ;;
       "$C_MUTE")       key "$serial" KEYCODE_VOLUME_MUTE ;;
+      "$C_ROT_L")      rotate "$serial" left ;;
+      "$C_ROT_R")      rotate "$serial" right ;;
+      "$C_ROT_AUTO")   adb -s "$serial" shell wm user-rotation free </dev/null >/dev/null 2>&1 ;;
       "$C_APK")        install_apk "$serial" "$name" ;;
       "$C_REBOOT")     confirm "$(fmt "$M_REBOOT_Q" "$name")" "$B_REBOOT" && { adb -s "$serial" reboot </dev/null >/dev/null 2>&1 & return; } ;;
       "$C_POWEROFF")   confirm "$(fmt "$M_OFF_Q" "$name")" "$B_POWEROFF" && { power_off "$serial"; return; } ;;
@@ -594,6 +609,8 @@ if [ "$1" = "--action" ]; then
     volup)   key "$serial" KEYCODE_VOLUME_UP; exit 0 ;;
     voldown) key "$serial" KEYCODE_VOLUME_DOWN; exit 0 ;;
     park)    park "$serial"; exit 0 ;;
+    rotate-left)  rotate "$serial" left; exit 0 ;;
+    rotate-right) rotate "$serial" right; exit 0 ;;
     notifications) adb -s "$serial" shell cmd statusbar expand-notifications </dev/null >/dev/null 2>&1; exit 0 ;;
   esac
   DEVICES=$(device_line "$serial")

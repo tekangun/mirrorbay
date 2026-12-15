@@ -19,12 +19,12 @@ MirrorBay is a small macOS front end for [scrcpy](https://github.com/Genymobile/
 - **One click, every device.** Finds devices on USB and on the network (Android 11+ wireless debugging, via Bonjour) and remembers wireless addresses. A phone that is on both USB and Wi-Fi is listed once.
 - **One icon in the Dock.** Device windows don't crowd the Dock with icons of their own. Right-click MirrorBay in the Dock to see your devices: pick one to mirror it (or to bring its window to the front), mirror all, open a device's commands, switch a USB device to Wi-Fi or pair a new one. Minimizing a device window stops its mirror instead of leaving a tile in the Dock; click MirrorBay to bring it back, in the same place. Quitting MirrorBay closes its device windows.
 - **Side button panel.** A slim bar sticks to the side of each mirror window and follows it around:
-  phone screen on/off · lock · screenshot · screen recording · home · back · recent apps · notifications · volume · more commands.
+  phone screen on/off · lock · screenshot · screen recording · home · back · recent apps · notifications · volume · rotate left/right (as if you turned the device) · more commands.
   Hover a button to see what it does.
 - **Phone screen stays off.** By default the device's own screen is turned off while mirroring, and it stays off even while you tap and type from the Mac. Closing the window leaves the device locked instead of lighting it up. You can turn it back on from the panel, or keep it on for a given device.
 - **Remembers windows.** Each device's window opens where you left it, at the same size.
 - **Screenshots and recordings.** Saved to your screenshot folder (or the Desktop); screenshots are also copied to the clipboard.
-- **Command menu.** Wake and dismiss the lock screen, quick settings, mute, install an APK, restart, power off (with confirmation), keyboard shortcuts.
+- **Command menu.** Wake and dismiss the lock screen, quick settings, mute, rotate / auto-rotate, install an APK, restart, power off (with confirmation), keyboard shortcuts.
 - **Wireless helpers.** Pair a new device with a pairing code, or switch a USB device to Wi-Fi.
 - **English and Turkish.** Follows your macOS language.
 
@@ -56,7 +56,7 @@ The apps are signed ad hoc. If macOS blocks the first launch, right-click the ap
 | Mirror | Open **MirrorBay**. Pick devices, or "Mirror all". |
 | Dock menu | Right-click MirrorBay in the Dock: devices (✓ = mirrored), Mirror All, Device Commands, Switch to Wireless, Pair, Refresh. |
 | Panel | Buttons next to each window. The first one switches the phone screen on/off (the mirror restarts for a second). |
-| Keyboard | With the mirror window in front: ⌘O screen off, ⌘⇧O screen on, ⌘H home, ⌘B back, ⌘S recents, ⌘↑/⌘↓ volume, ⌘R rotate. Full list in the command menu. |
+| Keyboard | With the mirror window in front: ⌘O screen off, ⌘⇧O screen on, ⌘H home, ⌘B back, ⌘S recents, ⌘↑/⌘↓ volume, ⌘R rotate the window only (the panel’s rotate buttons turn the device screen). Full list in the command menu. |
 | Wireless | "Pair a new device wirelessly…" once per device, then it connects on its own. |
 
 #### Command line
@@ -67,7 +67,8 @@ $R                         # pick and mirror
 $R --all                   # mirror every device
 $R --commands [serial]     # command menu
 $R --action <serial> screenshot   # lock, home, back, recents, volup, voldown,
-                                  # notifications, record, screen-on, screen-off, menu
+                                  # notifications, record, rotate-left, rotate-right,
+                                  # screen-on, screen-off, menu
 ```
 
 #### Settings
@@ -115,12 +116,12 @@ MirrorBay, [scrcpy](https://github.com/Genymobile/scrcpy) için küçük bir mac
 - **Tek tıkla tüm cihazlar.** USB'deki ve ağdaki cihazları bulur (Android 11+ kablosuz hata ayıklama, Bonjour ile), kablosuz adresleri hatırlar. Hem USB hem Wi-Fi'de olan telefon bir kez listelenir.
 - **Dock'ta tek simge.** Cihaz pencereleri Dock'u kendi simgeleriyle doldurmaz. Dock'ta MirrorBay'e sağ tıklayınca cihazların listelenir: birini seçince yansıtılır (açıksa penceresi öne gelir); hepsini yansıtabilir, cihaz komutlarını açabilir, USB'deki cihazı Wi-Fi'ye geçirebilir ya da yeni cihaz eşleştirebilirsin. Cihaz penceresini küçültünce Dock'ta önizleme bırakmak yerine yansıtma durur; MirrorBay'e tıklayınca aynı yerde geri gelir. MirrorBay'den çıkınca cihaz pencereleri de kapanır.
 - **Yan düğme paneli.** Her yansıtma penceresinin yanına yapışan ince bir çubuk, pencereyle birlikte hareket eder:
-  telefon ekranı aç/kapat · kilitle · ekran görüntüsü · ekran kaydı · ana ekran · geri · son uygulamalar · bildirimler · ses · diğer komutlar.
+  telefon ekranı aç/kapat · kilitle · ekran görüntüsü · ekran kaydı · ana ekran · geri · son uygulamalar · bildirimler · ses · sola/sağa çevir (cihazı çevirmiş gibi) · diğer komutlar.
   Farenle düğmenin üstüne gelince ne yaptığı yazar.
 - **Telefon ekranı kapalı kalır.** Varsayılan olarak yansıtma sırasında cihazın kendi ekranı kapanır ve sen Mac'ten dokunup yazsan da kapalı kalır. Pencereyi kapatınca cihaz ekranı yanmaz, kilitli kalır. Panelden tekrar açabilir ya da bir cihaz için hep açık tutabilirsin.
 - **Pencereleri hatırlar.** Her cihazın penceresi en son bıraktığın yerde ve boyutta açılır.
 - **Ekran görüntüsü ve kayıt.** Ekran görüntüsü klasörüne (yoksa Masaüstüne) kaydedilir; ekran görüntüsü panoya da kopyalanır.
-- **Komut menüsü.** Ekranı aç ve kilidi kaldır, hızlı ayarlar, sessiz, APK yükle, yeniden başlat, kapat (onaylı), klavye kısayolları.
+- **Komut menüsü.** Ekranı aç ve kilidi kaldır, hızlı ayarlar, sessiz, döndür / otomatik döndürme, APK yükle, yeniden başlat, kapat (onaylı), klavye kısayolları.
 - **Kablosuz yardımcıları.** Yeni cihazı eşleştirme koduyla eşleştir ya da USB'deki cihazı Wi-Fi'ye geçir.
 - **Türkçe ve İngilizce.** macOS diline göre.
 
@@ -152,7 +153,7 @@ Uygulamalar ad-hoc imzalıdır. macOS ilk açılışı engellerse uygulamaya sa�
 | Yansıt | **MirrorBay**'i aç. Cihazları seç ya da "Hepsini yansıt". |
 | Dock menüsü | Dock'ta MirrorBay'e sağ tıkla: cihazlar (✓ = yansıtılıyor), Hepsini Yansıt, Cihaz Komutları, Kablosuza Geçir, Eşleştir, Yenile. |
 | Panel | Her pencerenin yanındaki düğmeler. İlki telefon ekranını açar/kapatır (yansıtma bir saniyeliğine yeniden başlar). |
-| Klavye | Yansıtma penceresi öndeyken: ⌘O ekranı kapat, ⌘⇧O aç, ⌘H ana ekran, ⌘B geri, ⌘S son uygulamalar, ⌘↑/⌘↓ ses, ⌘R döndür. Tam liste komut menüsünde. |
+| Klavye | Yansıtma penceresi öndeyken: ⌘O ekranı kapat, ⌘⇧O aç, ⌘H ana ekran, ⌘B geri, ⌘S son uygulamalar, ⌘↑/⌘↓ ses, ⌘R yalnızca pencereyi döndürür (paneldeki çevir düğmeleri cihaz ekranını çevirir). Tam liste komut menüsünde. |
 | Kablosuz | "Yeni cihazı kablosuz eşleştir…" her cihaz için bir kez; sonra kendiliğinden bağlanır. |
 
 #### Komut satırı
@@ -163,7 +164,8 @@ $R                         # seç ve yansıt
 $R --all                   # tüm cihazları yansıt
 $R --commands [seri]       # komut menüsü
 $R --action <seri> screenshot   # lock, home, back, recents, volup, voldown,
-                                # notifications, record, screen-on, screen-off, menu
+                                # notifications, record, rotate-left, rotate-right,
+                                  # screen-on, screen-off, menu
 ```
 
 #### Ayarlar

@@ -28,21 +28,10 @@ func run(_ action: String) {
     try? p.run()
 }
 
-// Button that reports mouse enter/exit even though this app is never active
-// (macOS only shows normal tooltips for the frontmost app, so we draw our own)
+// Button with a hover label. macOS only shows normal tooltips for the frontmost app and this app
+// is never active, so the panel draws its own, following the mouse position (see updateTip).
 final class HoverButton: NSButton {
     var tip = ""
-    var onHover: ((HoverButton, Bool) -> Void)?
-    private var area: NSTrackingArea?
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let a = area { removeTrackingArea(a) }
-        let a = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                               owner: self, userInfo: nil)
-        addTrackingArea(a); area = a
-    }
-    override func mouseEntered(with event: NSEvent) { onHover?(self, true) }
-    override func mouseExited(with event: NSEvent) { onHover?(self, false) }
 }
 
 final class Panel: NSPanel {
@@ -155,12 +144,25 @@ final class Controller: NSObject {
         tipPanel.contentView = fx
     }
 
-    func hover(_ b: HoverButton, _ inside: Bool) {
-        guard inside, !b.tip.isEmpty else {
-            if tipShownFor === b || !inside { tipPanel.orderOut(nil); tipShownFor = nil }
-            return
+    // Called every frame: show the label of the button under the mouse, or none. Reading the mouse
+    // position is reliable where enter/exit events were not (moving from one button to the next,
+    // the exit of the old one could arrive after the enter of the new one and hide its label).
+    func updateTip() {
+        let p = NSEvent.mouseLocation
+        var hit: HoverButton?
+        if panel.isVisible, panel.frame.contains(p) {
+            for case let b as HoverButton in stack.arrangedSubviews {
+                // 1 pt taller than the button, so the gaps between buttons keep the label
+                let r = panel.convertToScreen(b.convert(b.bounds, to: nil)).insetBy(dx: -3, dy: -1)
+                if r.contains(p) { hit = b; break }
+            }
         }
-        showTip(for: b)
+        if let b = hit, !b.tip.isEmpty {
+            if tipShownFor !== b || tipLabel.stringValue != b.tip { showTip(for: b) }
+        } else if tipShownFor != nil {
+            tipPanel.orderOut(nil)
+            tipShownFor = nil
+        }
     }
 
     func showTip(for b: HoverButton) {
@@ -186,7 +188,6 @@ final class Controller: NSObject {
         b.contentTintColor = .labelColor
         b.tip = tip
         b.setAccessibilityLabel(tip)
-        b.onHover = { [weak self] btn, inside in self?.hover(btn, inside) }
         b.identifier = NSUserInterfaceItemIdentifier(id)
         b.target = self
         b.action = sel
@@ -258,6 +259,7 @@ final class Controller: NSObject {
 
     func step() {
         steps += 1
+        updateTip()
         if steps % 9 == 0 { tick(); return }
         let fast = NSEvent.pressedMouseButtons != 0 || ProcessInfo.processInfo.systemUptime - lastMove < 0.5
         if fast, let wid = windowID, let r = frame(of: wid) { place(r) }

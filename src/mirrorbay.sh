@@ -51,6 +51,7 @@ if [ "$LANG_UI" = tr ]; then
   K_USB="USB"; K_WIFI="Kablosuz"
   M_NO_SCRCPY="scrcpy bulunamadı. Kurmak için Terminal'de: brew install scrcpy"
   M_ALREADY="{} zaten açık"
+  M_NO_ROTATE="Bu ekran dönmüyor: açık uygulama (ya da ana ekran) yalnızca tek yönde çalışıyor."
   M_NO_WIFI="Cihaz Wi-Fi'ye bağlı görünmüyor."
   M_WIFI_READY="{} kablosuz hazır, kabloyu çıkarabilirsin"
   M_WIFI_FAIL="Kablosuz bağlantı kurulamadı ({})."
@@ -125,6 +126,7 @@ else
   K_USB="USB"; K_WIFI="Wireless"
   M_NO_SCRCPY="scrcpy not found. Install it in Terminal: brew install scrcpy"
   M_ALREADY="{} is already open"
+  M_NO_ROTATE="This screen doesn't rotate: the open app (or home screen) only works in one orientation."
   M_NO_WIFI="The device doesn't seem to be on Wi-Fi."
   M_WIFI_READY="{} is ready over Wi-Fi, you can unplug the cable"
   M_WIFI_FAIL="Could not connect wirelessly ({})."
@@ -328,12 +330,19 @@ key() { adb -s "$1" shell input keyevent "$2" </dev/null >/dev/null 2>&1; }
 # Turn the device as if it were rotated by hand: lock the display rotation one step from where it
 # is now (left = counter-clockwise). Apps that only allow one orientation (and the lock screen)
 # stay as they are, just like on the device. Auto-rotate comes back from the command menu.
+orientation() {
+  adb -s "$1" shell dumpsys input </dev/null 2>/dev/null | grep -m1 'Viewport INTERNAL' | grep -o 'orientation=[0-3]' | cut -d= -f2
+}
 rotate() {
-  local serial="$1" dir="$2" cur
-  cur=$(adb -s "$serial" shell dumpsys input </dev/null 2>/dev/null | grep -m1 'Viewport INTERNAL' | grep -o 'orientation=[0-3]' | cut -d= -f2)
-  cur="${cur:-0}"
-  if [ "$dir" = left ]; then cur=$(( (cur + 1) % 4 )); else cur=$(( (cur + 3) % 4 )); fi
-  adb -s "$serial" shell wm user-rotation lock "$cur" </dev/null >/dev/null 2>&1
+  local serial="$1" dir="$2" cur want prev i
+  cur=$(orientation "$serial"); cur="${cur:-0}"
+  prev=$(adb -s "$serial" shell wm user-rotation </dev/null 2>/dev/null | tr -d '\r')   # "free" or "lock N"
+  if [ "$dir" = left ]; then want=$(( (cur + 1) % 4 )); else want=$(( (cur + 3) % 4 )); fi
+  adb -s "$serial" shell wm user-rotation lock "$want" </dev/null >/dev/null 2>&1
+  for i in 1 2 3 4 5 6; do sleep 0.3; [ "$(orientation "$serial")" != "$cur" ] && return; done
+  # Nothing turned: put the rotation setting back as it was and say why
+  case "$prev" in free|lock\ [0-3]) adb -s "$serial" shell wm user-rotation $prev </dev/null >/dev/null 2>&1 ;; esac
+  notify "$M_NO_ROTATE"
 }
 
 # Per-device .app bundle: names the scrcpy process after the device and keeps it out of the Dock

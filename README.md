@@ -31,11 +31,15 @@ MirrorBay is a small macOS front end for [scrcpy](https://github.com/Genymobile/
 ### Requirements
 
 - macOS 13 or later
-- [scrcpy](https://github.com/Genymobile/scrcpy) and adb: `brew install scrcpy`
-- Xcode Command Line Tools to build: `xcode-select --install`
-- On the device: Developer options → USB debugging (and Wireless debugging for Wi-Fi)
+- [Homebrew](https://brew.sh), then [scrcpy](https://github.com/Genymobile/scrcpy) and adb (scrcpy does not bring adb with it):
+  `brew install scrcpy && brew install --cask android-platform-tools`
+- Xcode Command Line Tools, only to build it yourself: `xcode-select --install`
+- If scrcpy or adb is missing, MirrorBay offers to install them (and Homebrew) in a Terminal window.
+- On the device: Developer options → USB debugging (and Wireless debugging for Wi-Fi). On the first USB connection, accept "Allow USB debugging?" on the phone.
 
 ### Install
+
+Download `MirrorBay-<version>.zip` from the [latest release](https://github.com/tekangun/mirrorbay/releases/latest), unzip it and move MirrorBay to Applications (see below if macOS blocks the first launch). Or build it yourself:
 
 ```bash
 git clone https://github.com/tekangun/mirrorbay.git
@@ -47,7 +51,9 @@ This builds **MirrorBay** and installs it into `~/Applications` (pass another fo
 
 Open MirrorBay to mirror your devices. With one device it opens it straight away; if it is already open, it shows the command menu. With several, it asks which ones; the same list has "Device commands" for the command menu.
 
-The apps are signed ad hoc. If macOS blocks the first launch, right-click the app → **Open**.
+To give the app to someone without building it on their Mac, run `./install.sh --zip` and send them `build/MirrorBay-<version>.zip` (Apple Silicon and Intel, macOS 13+). MirrorBay offers to install scrcpy and adb on first launch.
+
+The apps are signed ad hoc. If macOS blocks the first launch, open **System Settings → Privacy & Security → Open Anyway** (before macOS 15: right-click the app → **Open**). If the side panel doesn't appear, run `xattr -cr /Applications/MirrorBay.app` (use the path where you put the app).
 
 ### Usage
 
@@ -128,11 +134,15 @@ MirrorBay, [scrcpy](https://github.com/Genymobile/scrcpy) için küçük bir mac
 ### Gereksinimler
 
 - macOS 13 veya üstü
-- [scrcpy](https://github.com/Genymobile/scrcpy) ve adb: `brew install scrcpy`
-- Derlemek için Xcode Command Line Tools: `xcode-select --install`
-- Cihazda: Geliştirici seçenekleri → USB hata ayıklama (Wi-Fi için Kablosuz hata ayıklama)
+- [Homebrew](https://brew.sh), ardından [scrcpy](https://github.com/Genymobile/scrcpy) ve adb (scrcpy adb'yi beraberinde getirmez):
+  `brew install scrcpy && brew install --cask android-platform-tools`
+- Yalnızca kendin derleyeceksen Xcode Command Line Tools: `xcode-select --install`
+- scrcpy ya da adb eksikse MirrorBay onları (gerekirse Homebrew'u da) bir Terminal penceresinde kurmayı önerir.
+- Cihazda: Geliştirici seçenekleri → USB hata ayıklama (Wi-Fi için Kablosuz hata ayıklama). İlk USB bağlantısında telefondaki "USB hata ayıklamaya izin verilsin mi?" penceresini onayla.
 
 ### Kurulum
+
+[Son sürümden](https://github.com/tekangun/mirrorbay/releases/latest) `MirrorBay-<sürüm>.zip` dosyasını indir, aç ve MirrorBay'i Uygulamalar'a taşı (macOS ilk açılışı engellerse aşağıya bak). Ya da kendin derle:
 
 ```bash
 git clone https://github.com/tekangun/mirrorbay.git
@@ -144,7 +154,9 @@ cd mirrorbay
 
 MirrorBay'i açınca cihazlar yansıtılır. Tek cihaz varsa hemen açar; zaten açıksa komut menüsünü gösterir. Birden fazla varsa hangilerini istediğini sorar; aynı listede komut menüsü için "Cihaz komutları" da var.
 
-Uygulamalar ad-hoc imzalıdır. macOS ilk açılışı engellerse uygulamaya sağ tıkla → **Aç**.
+Uygulamayı birine onun Mac'inde derlemeden vermek için `./install.sh --zip` çalıştırıp `build/MirrorBay-<sürüm>.zip` dosyasını gönder (Apple Silicon ve Intel, macOS 13+). MirrorBay ilk açılışta scrcpy ve adb'yi kurmayı önerir.
+
+Uygulamalar ad-hoc imzalıdır. macOS ilk açılışı engellerse **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** (macOS 15 öncesinde: uygulamaya sağ tıkla → **Aç**). Yan panel çıkmazsa `xattr -cr /Applications/MirrorBay.app` çalıştır (uygulamayı koyduğun yolu yaz).
 
 ### Kullanım
 

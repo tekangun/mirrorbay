@@ -49,7 +49,16 @@ fmt() { local m="$1"; printf '%s' "${m//\{\}/$2}"; }
 if [ "$LANG_UI" = tr ]; then
   B_OK="Tamam"; B_CANCEL="Vazgeç"; B_CONTINUE="Devam"
   K_USB="USB"; K_WIFI="Kablosuz"
-  M_NO_SCRCPY="scrcpy bulunamadı. Kurmak için Terminal'de: brew install scrcpy"
+  M_MISSING="MirrorBay'in çalışması için şu eksik: {}
+
+Şimdi kurulsun mu? Bir Terminal penceresi açılır ve kurulum orada ilerler."
+  M_NEED_BREW="Önce Homebrew (https://brew.sh) kurulacak. Mac parolan Terminal'de sorulur; yönetici hesabı gerekir."
+  B_INSTALL="Kur"
+  M_INSTALLING="Kurulum Terminal penceresinde sürüyor."
+  S_BREW="Homebrew kuruluyor. Parola sorulursa Mac parolanı yaz (yazarken görünmez)."
+  S_DONE="Kurulum tamam. MirrorBay açılıyor; bu pencereyi kapatabilirsin."
+  S_FAIL="Kurulum tamamlanamadı. Yukarıdaki hatayı kontrol edip MirrorBay'i yeniden aç."
+  M_UNAUTH="Bir cihaz bağlı ama bu Mac'e henüz izin vermemiş. Telefonun kilidini aç, 'USB hata ayıklamaya izin verilsin mi?' penceresini onayla ve MirrorBay'i yeniden aç."
   M_ALREADY="{} zaten açık"
   M_NO_ROTATE="Bu ekran dönmüyor: açık uygulama (ya da ana ekran) yalnızca tek yönde çalışıyor."
   M_NO_WIFI="Cihaz Wi-Fi'ye bağlı görünmüyor."
@@ -120,11 +129,20 @@ Başka dosya sürükle   Telefona kopyala (/sdcard/Download)"
   L_OPEN="● açık"
   L_PICK_WIFI="Hangi cihaz kablosuza geçsin?"
   L_PROMPT="Yansıtılacak cihazları seç (⌘ ile birden fazla):"
-  L_NONE="Bağlı cihaz bulunamadı. Telefonun aynı Wi-Fi'de ve kablosuz hata ayıklamanın açık olduğundan emin ol."
+  L_NONE="Bağlı cihaz bulunamadı. Telefonda Geliştirici seçenekleri açık olmalı. USB: 'USB hata ayıklama' açık olsun. Kablosuz: aynı Wi-Fi ve 'Kablosuz hata ayıklama'."
 else
   B_OK="OK"; B_CANCEL="Cancel"; B_CONTINUE="Continue"
   K_USB="USB"; K_WIFI="Wireless"
-  M_NO_SCRCPY="scrcpy not found. Install it in Terminal: brew install scrcpy"
+  M_MISSING="MirrorBay can't run without: {}
+
+Install now? A Terminal window opens and the setup runs there."
+  M_NEED_BREW="Homebrew (https://brew.sh) is installed first. Terminal asks for your Mac password; an administrator account is needed."
+  B_INSTALL="Install"
+  M_INSTALLING="Setup is still running in the Terminal window."
+  S_BREW="Installing Homebrew. If asked, type your Mac password (it stays invisible)."
+  S_DONE="Setup finished. Opening MirrorBay; you can close this window."
+  S_FAIL="Setup didn't finish. Check the error above, then open MirrorBay again."
+  M_UNAUTH="A device is connected but hasn't allowed this Mac yet. Unlock the phone, accept 'Allow USB debugging?' and open MirrorBay again."
   M_ALREADY="{} is already open"
   M_NO_ROTATE="This screen doesn't rotate: the open app (or home screen) only works in one orientation."
   M_NO_WIFI="The device doesn't seem to be on Wi-Fi."
@@ -195,7 +213,7 @@ Drop any other file   Copy to phone (/sdcard/Download)"
   L_OPEN="● open"
   L_PICK_WIFI="Which device should go wireless?"
   L_PROMPT="Choose devices to mirror (⌘-click for several):"
-  L_NONE="No device found. Make sure the phone is on the same Wi-Fi and wireless debugging is on."
+  L_NONE="No device found. Developer options must be enabled on the phone. USB: turn on 'USB debugging'. Wireless: same Wi-Fi and 'Wireless debugging'."
 fi
 
 # ───────────────────────── Helpers ─────────────────────────
@@ -222,7 +240,47 @@ tlimit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 
 SCRCPY="$(command -v scrcpy)"
 export ADB="${ADB:-$(command -v adb)}"
-if [ -z "$SCRCPY" ] || [ -z "$ADB" ]; then alert "$M_NO_SCRCPY"; exit 1; fi
+# Missing tools are installed in a Terminal window: the user sees the progress and can type the
+# password Homebrew asks for (adb does not come with Homebrew's scrcpy)
+SETUP="$STATE_DIR/setup.command"
+setup_script() {
+  printf '#!/bin/bash\n'
+  printf 'export PATH=%q\n' "$PATH"
+  printf 'fail() { echo; echo %q; exit 1; }\n' "$S_FAIL"
+  cat <<'EOS'
+if ! command -v brew >/dev/null; then
+EOS
+  printf '  echo %q\n' "$S_BREW"
+  cat <<'EOS'
+  installer="$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" || fail
+  /bin/bash -c "$installer" || fail
+  hash -r
+  command -v brew >/dev/null || fail
+fi
+EOS
+  [ -z "$SCRCPY" ] && printf 'brew install scrcpy || fail\n'
+  [ -z "$ADB" ] && printf 'brew install --cask android-platform-tools || fail\n'
+  printf 'echo; echo %q\n' "$S_DONE"
+  printf 'open -b io.github.tekangun.mirrorbay\n'
+}
+missing_tools() {
+  local names="" text c
+  if pgrep -f -- "$SETUP" >/dev/null; then notify "$M_INSTALLING"; return; fi
+  [ -z "$SCRCPY" ] && names="scrcpy"
+  [ -z "$ADB" ] && names="${names:+$names, }adb"
+  text="$(fmt "$M_MISSING" "$names")"
+  command -v brew >/dev/null || text="$text
+
+$M_NEED_BREW"
+  c=$(osascript -e "button returned of (display dialog $(q "$text") with title $(q "$TITLE") buttons {$(q "$B_CANCEL"), $(q "$B_INSTALL")} default button 2 with icon caution)" 2>/dev/null)
+  [ "$c" = "$B_INSTALL" ] || return
+  setup_script > "$SETUP" && chmod +x "$SETUP" && open "$SETUP"
+}
+if [ -z "$SCRCPY" ] || [ -z "$ADB" ]; then
+  # The app calls these in the background every few seconds: no dialog for them
+  case "$1" in --list|--scan|--stop-all|--restore) ;; *) missing_tools ;; esac
+  exit 1
+fi
 # Resolve Homebrew's symlink to find scrcpy-server next to the real binary
 SCRCPY_REAL="$(perl -MCwd=abs_path -e 'print abs_path(shift)' "$SCRCPY")"
 if [ -z "$SCRCPY_SERVER_PATH" ]; then
@@ -669,6 +727,7 @@ fi
 # One device: mirror it right away; if it is already mirrored, show its command menu
 if [ -n "$DEVICES" ] && [ "$(printf '%s\n' "$DEVICES" | wc -l | tr -d ' ')" = 1 ]; then
   IFS=$'\t' read -r s l n h <<< "$DEVICES"
+  adb devices | awk '$2=="unauthorized"{f=1} END{exit !f}' && notify "$M_UNAUTH"
   if is_running "$s"; then command_menu "$s" "$n"; else mirror "$s" "$l" "$n" "$h"; fi
   exit 0
 fi
@@ -685,6 +744,11 @@ printf '%s\n' "$DEVICES" | grep -q "— $K_USB" && items+=("$L_TOWIFI")
 
 prompt="$L_PROMPT"
 [ -z "$DEVICES" ] && prompt="$L_NONE"
+if adb devices | awk '$2=="unauthorized"{f=1} END{exit !f}'; then
+  if [ -z "$DEVICES" ]; then prompt="$M_UNAUTH"; else prompt="$M_UNAUTH
+
+$prompt"; fi
+fi
 
 choice=$(choose "$prompt" "with multiple selections allowed" "${items[@]}")
 [ -z "$choice" ] && exit 0

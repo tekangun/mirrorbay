@@ -39,6 +39,165 @@ final class Panel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+
+// Drop target laid over the mirror window while a file is being dragged towards it. scrcpy would
+// handle the drop itself, but silently: this shows where to drop, what will happen, and then the
+// script reports the result with notifications.
+func isAPK(_ u: URL) -> Bool { u.pathExtension.lowercased() == "apk" }
+
+final class DropView: NSView {
+    var onDrop: (([URL]) -> Void)?
+    let label = NSTextField(labelWithString: "")
+    let icon = NSImageView()
+    var hot = false { didSet { needsDisplay = true } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        registerForDraggedTypes([.fileURL])
+        label.font = .systemFont(ofSize: 15, weight: .semibold)
+        label.textColor = .white
+        label.alignment = .center
+        label.maximumNumberOfLines = 3
+        label.lineBreakMode = .byWordWrapping
+        icon.contentTintColor = .white
+        icon.symbolConfiguration = .init(pointSize: 44, weight: .regular)
+        let st = NSStackView(views: [icon, label])
+        st.orientation = .vertical
+        st.spacing = 10
+        st.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(st)
+        NSLayoutConstraint.activate([
+            st.centerXAnchor.constraint(equalTo: centerXAnchor),
+            st.centerYAnchor.constraint(equalTo: centerYAnchor),
+            st.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -40),
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func describe(_ urls: [URL]) {
+        let apks = urls.filter(isAPK).count, others = urls.count - apks
+        switch (apks, others) {
+        case (_, 0):
+            label.stringValue = apks == 1 ? L("Drop to install this APK", "Bırak: bu APK telefona kurulsun")
+                                          : L("Drop to install \(apks) APKs", "Bırak: \(apks) APK telefona kurulsun")
+            icon.image = NSImage(systemSymbolName: "square.and.arrow.down.on.square.fill", accessibilityDescription: nil)
+        case (0, _):
+            label.stringValue = L("Drop to copy to the phone\n(Download folder)", "Bırak: telefona kopyalansın\n(İndirilenler klasörü)")
+            icon.image = NSImage(systemSymbolName: "arrow.down.doc.fill", accessibilityDescription: nil)
+        default:
+            label.stringValue = L("Drop to install the APKs and copy the other files", "Bırak: APK'lar kurulsun, diğer dosyalar kopyalansın")
+            icon.image = NSImage(systemSymbolName: "arrow.down.doc.fill", accessibilityDescription: nil)
+        }
+        icon.symbolConfiguration = .init(pointSize: 44, weight: .regular)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let r = bounds.insetBy(dx: 10, dy: 10)
+        let path = NSBezierPath(roundedRect: r, xRadius: 16, yRadius: 16)
+        (hot ? NSColor.controlAccentColor.withAlphaComponent(0.75) : NSColor.black.withAlphaComponent(0.55)).setFill()
+        path.fill()
+        NSColor.white.withAlphaComponent(hot ? 1 : 0.8).setStroke()
+        path.lineWidth = 3
+        path.setLineDash([10, 6], count: 2, phase: 0)
+        path.stroke()
+    }
+
+    func urls(_ info: NSDraggingInfo) -> [URL] {
+        (info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+    }
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { hot = true; return .copy }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+    override func draggingExited(_ sender: NSDraggingInfo?) { hot = false }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let u = urls(sender)
+        hot = false
+        if u.isEmpty { return false }
+        onDrop?(u)
+        return true
+    }
+}
+
+
+// Transfer box over the bottom of the mirror window: what is being copied or installed, a progress
+// bar and a cancel button. Reads the progress file the script writes (see transfer_files).
+final class TransferView: NSView {
+    let title = NSTextField(labelWithString: "")
+    let detail = NSTextField(labelWithString: "")
+    let bar = NSProgressIndicator()
+    let cancel = NSButton()
+    var onCancel: (() -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 12
+        layer?.masksToBounds = true
+        let fx = NSVisualEffectView(frame: bounds)
+        fx.autoresizingMask = [.width, .height]
+        fx.material = .hudWindow
+        fx.state = .active
+        fx.blendingMode = .behindWindow
+        addSubview(fx)
+        title.font = .systemFont(ofSize: 12, weight: .semibold)
+        title.lineBreakMode = .byTruncatingMiddle
+        title.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        title.setContentHuggingPriority(.init(1), for: .horizontal)
+        detail.font = .systemFont(ofSize: 11)
+        detail.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        detail.textColor = .secondaryLabelColor
+        bar.isIndeterminate = false
+        bar.minValue = 0
+        bar.maxValue = 1
+        bar.controlSize = .small
+        bar.style = .bar
+        cancel.bezelStyle = .regularSquare
+        cancel.isBordered = false
+        cancel.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: L("Cancel", "İptal"))?
+            .withSymbolConfiguration(.init(pointSize: 17, weight: .regular))
+        cancel.contentTintColor = .secondaryLabelColor
+        cancel.toolTip = L("Cancel", "İptal")
+        cancel.target = self
+        cancel.action = #selector(cancelTapped)
+        let text = NSStackView(views: [title, bar, detail])
+        text.orientation = .vertical
+        text.alignment = .leading
+        text.spacing = 4
+        let row = NSStackView(views: [text, cancel])
+        row.orientation = .horizontal
+        row.spacing = 10
+        row.edgeInsets = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 10)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor),
+            row.topAnchor.constraint(equalTo: topAnchor),
+            row.bottomAnchor.constraint(equalTo: bottomAnchor),
+            bar.widthAnchor.constraint(equalTo: text.widthAnchor),
+            cancel.widthAnchor.constraint(equalToConstant: 24),
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    @objc func cancelTapped() { onCancel?() }
+
+    func show(name: String, done: Int64, total: Int64, n: Int, count: Int, apk: Bool) {
+        let prefix = apk ? L("Installing", "Yükleniyor") : L("Copying to phone", "Telefona kopyalanıyor")
+        title.stringValue = count > 1 ? "\(prefix) (\(n)/\(count)): \(name)" : "\(prefix): \(name)"
+        if total > 0 {
+            bar.isIndeterminate = false
+            bar.doubleValue = min(1, Double(done) / Double(total))
+            let f = ByteCountFormatter()
+            detail.stringValue = "\(f.string(fromByteCount: done)) / \(f.string(fromByteCount: total))  ·  \(Int(bar.doubleValue * 100))%"
+        } else {
+            bar.isIndeterminate = true
+            bar.startAnimation(nil)
+            detail.stringValue = apk ? L("Installing on the phone…", "Telefonda kuruluyor…") : ""
+        }
+    }
+}
+
 final class Controller: NSObject {
     let panel: Panel
     let stack = NSStackView()
@@ -49,6 +208,15 @@ final class Controller: NSObject {
     var tipShownFor: HoverButton?
     var panelOnRight = true
     var recording = false
+    let dropPanel = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    let dropView = DropView(frame: .zero)
+    var dragCount = NSPasteboard(name: .drag).changeCount   // drag pasteboard count while no button is down
+    var dropShown = false
+    let xferPanel = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    let xferView = TransferView(frame: NSRect(x: 0, y: 0, width: 300, height: 66))
+    var queue: [[URL]] = []
+    var xferProc: Process?
+    var xferProgress = ""
     let w: CGFloat = 38
 
     override init() {
@@ -107,6 +275,23 @@ final class Controller: NSObject {
         panel.setContentSize(NSSize(width: w, height: h))
 
         setupTip()
+        dropPanel.isOpaque = false
+        dropPanel.backgroundColor = .clear
+        dropPanel.hasShadow = false
+        dropPanel.level = .floating
+        dropPanel.hidesOnDeactivate = false
+        dropPanel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
+        dropPanel.contentView = dropView
+        xferPanel.isOpaque = false
+        xferPanel.backgroundColor = .clear
+        xferPanel.hasShadow = true
+        xferPanel.level = .floating
+        xferPanel.hidesOnDeactivate = false
+        xferPanel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
+        xferPanel.contentView = xferView
+        xferPanel.setContentSize(xferView.frame.size)
+        xferView.onCancel = { [weak self] in self?.cancelTransfer() }
+        dropView.onDrop = { [weak self] urls in self?.dropped(urls) }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.lastSpaceChange = ProcessInfo.processInfo.systemUptime
@@ -257,10 +442,98 @@ final class Controller: NSObject {
     var lastMove: TimeInterval = 0
     var steps = 0
 
+    // A file drag is in progress when the left button is down and the drag pasteboard changed since the
+    // last time no button was down (the pasteboard keeps its content after a drag, so the count is what
+    // tells a new drag from an old one) and it holds files.
+    func updateDrop() {
+        let pb = NSPasteboard(name: .drag)
+        guard NSEvent.pressedMouseButtons & 1 != 0 else {
+            dragCount = pb.changeCount
+            if dropShown { dropPanel.orderOut(nil); dropShown = false }
+            return
+        }
+        guard pb.changeCount != dragCount, let r = lastFrame as CGRect?, !r.isNull else { return }
+        let urls = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        let mainH = NSScreen.screens.first?.frame.height ?? 0
+        // Mirror window content area (below the title bar) in AppKit coordinates
+        let area = NSRect(x: r.minX, y: mainH - r.maxY, width: r.width, height: max(0, r.height - 32))
+        let m = NSEvent.mouseLocation
+        if urls.isEmpty || !panel.isVisible || !area.insetBy(dx: -4, dy: -4).contains(m) {
+            if dropShown && !area.insetBy(dx: -30, dy: -30).contains(m) { dropPanel.orderOut(nil); dropShown = false }
+            return
+        }
+        if !dropShown {
+            dropView.describe(urls)
+            dropPanel.setFrame(area, display: true)
+            dropPanel.orderFrontRegardless()
+            dropShown = true
+        }
+    }
+
+    func dropped(_ urls: [URL]) {
+        dropPanel.orderOut(nil)
+        dropShown = false
+        queue.append(urls)
+        if xferProc == nil { startNext() }
+    }
+
+    func startNext() {
+        guard !queue.isEmpty else { xferPanel.orderOut(nil); return }
+        let urls = queue.removeFirst()
+        xferProgress = NSTemporaryDirectory() + "mirrorbay-transfer-\(getpid()).txt"
+        try? "".write(toFile: xferProgress, atomically: true, encoding: .utf8)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/bash")
+        p.arguments = [script, "--drop", serial, xferProgress] + urls.map { $0.path }
+        p.standardOutput = FileHandle.nullDevice
+        p.terminationHandler = { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.xferProc = nil
+                self?.startNext()
+            }
+        }
+        xferProc = p
+        try? p.run()
+        let first = urls.first?.lastPathComponent ?? ""
+        xferView.show(name: first, done: 0, total: 0, n: 1, count: urls.count, apk: urls.first.map(isAPK) ?? false)
+        placeTransfer()
+        xferPanel.orderFrontRegardless()
+    }
+
+    func cancelTransfer() {
+        queue.removeAll()
+        xferProc?.terminate()
+    }
+
+    // Called every 0.15 s with the other checks
+    func updateTransfer() {
+        guard xferProc != nil else { return }
+        if let t = try? String(contentsOfFile: xferProgress, encoding: .utf8) {
+            let f = t.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|")
+            if f.count == 5, let d = Int64(f[1]), let tot = Int64(f[2]), let n = Int(f[3]), let c = Int(f[4]) {
+                xferView.show(name: f[0], done: d, total: tot, n: n, count: c, apk: f[0].lowercased().hasSuffix(".apk"))
+            }
+        }
+        placeTransfer()
+    }
+
+    // Bottom centre of the mirror window content
+    func placeTransfer() {
+        guard !lastFrame.isNull, panel.isVisible || windowID != nil else { return }
+        let r = lastFrame
+        let mainH = NSScreen.screens.first?.frame.height ?? 0
+        let size = xferPanel.frame.size
+        let w = min(max(220, r.width - 24), 320)
+        if size.width != w { xferPanel.setContentSize(NSSize(width: w, height: size.height)) }
+        let origin = NSPoint(x: (r.midX - w / 2).rounded(), y: (mainH - r.maxY + 14).rounded())
+        if xferPanel.frame.origin != origin { xferPanel.setFrameOrigin(origin) }
+    }
+
     func step() {
         steps += 1
         updateTip()
-        if steps % 9 == 0 { tick(); return }
+        updateDrop()
+        if steps % 9 == 0 { tick(); updateTransfer(); return }
         let fast = NSEvent.pressedMouseButtons != 0 || ProcessInfo.processInfo.systemUptime - lastMove < 0.5
         if fast, let wid = windowID, let r = frame(of: wid) { place(r) }
     }

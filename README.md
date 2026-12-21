@@ -23,6 +23,7 @@ MirrorBay is a small macOS front end for [scrcpy](https://github.com/Genymobile/
   Hover a button to see what it does.
 - **Phone screen stays off.** By default the device's own screen is turned off while mirroring, and it stays off even while you tap and type from the Mac. Closing the window leaves the device locked instead of lighting it up. You can turn it back on from the panel, or keep it on for a given device.
 - **Remembers windows.** Each device's window opens where you left it, at the same size.
+- **Drag & drop and clipboard.** Drop an APK on a mirror window to install it; drop any other file to copy it to the phone's Download folder (a box shows where to drop while you drag, a progress box with a cancel button follows the transfer, and a notification tells you when it is done). ⌘V pastes the text you copied on the Mac into the phone (⌘C copies from the phone to the Mac).
 - **Screenshots and recordings.** Saved to your screenshot folder (or the Desktop); screenshots are also copied to the clipboard.
 - **Command menu.** Wake and dismiss the lock screen, quick settings, mute, rotate / auto-rotate, install an APK, restart, power off (with confirmation), keyboard shortcuts.
 - **Wireless helpers.** Pair a new device with a pairing code, or switch a USB device to Wi-Fi.
@@ -126,6 +127,7 @@ MirrorBay, [scrcpy](https://github.com/Genymobile/scrcpy) için küçük bir mac
   Farenle düğmenin üstüne gelince ne yaptığı yazar.
 - **Telefon ekranı kapalı kalır.** Varsayılan olarak yansıtma sırasında cihazın kendi ekranı kapanır ve sen Mac'ten dokunup yazsan da kapalı kalır. Pencereyi kapatınca cihaz ekranı yanmaz, kilitli kalır. Panelden tekrar açabilir ya da bir cihaz için hep açık tutabilirsin.
 - **Pencereleri hatırlar.** Her cihazın penceresi en son bıraktığın yerde ve boyutta açılır.
+- **Sürükle-bırak ve pano.** Yansıtma penceresine bir APK bırakırsan kurulur; başka bir dosya bırakırsan telefonun İndirilenler klasörüne kopyalanır (sürüklerken bırakma kutusu görünür, aktarım sırasında iptal düğmeli bir ilerleme kutusu çıkar, bitince bildirim gelir). ⌘V, Mac'te kopyaladığın metni telefona yapıştırır (⌘C telefondan Mac'e kopyalar).
 - **Ekran görüntüsü ve kayıt.** Ekran görüntüsü klasörüne (yoksa Masaüstüne) kaydedilir; ekran görüntüsü panoya da kopyalanır.
 - **Komut menüsü.** Ekranı aç ve kilidi kaldır, hızlı ayarlar, sessiz, döndür / otomatik döndürme, APK yükle, yeniden başlat, kapat (onaylı), klavye kısayolları.
 - **Kablosuz yardımcıları.** Yeni cihazı eşleştirme koduyla eşleştir ya da USB'deki cihazı Wi-Fi'ye geçir.

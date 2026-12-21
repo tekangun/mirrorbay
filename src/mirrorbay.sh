@@ -84,6 +84,7 @@ Kod ekranda görününce Devam'a bas."
   M_APK_INSTALLING="Yükleniyor: {}"
   M_APK_OK="Yüklendi: {}"
   M_APK_FAIL="Yüklenemedi:"
+  M_PUSHING="Telefona kopyalanıyor: {}"; M_PUSH_OK="Telefona kopyalandı (İndirilenler): {}"; M_PUSH_FAIL="Telefona kopyalanamadı:"
   M_SHORTCUTS_TITLE="Kısayollar"
   M_SHORTCUTS="Yansıtma penceresi öndeyken (⌘ yerine sol ⌥ da olur):
 
@@ -168,6 +169,7 @@ Press Continue when the code is on screen."
   M_APK_INSTALLING="Installing: {}"
   M_APK_OK="Installed: {}"
   M_APK_FAIL="Install failed:"
+  M_PUSHING="Copying to phone: {}"; M_PUSH_OK="Copied to phone (Download): {}"; M_PUSH_FAIL="Could not copy to phone:"
   M_SHORTCUTS_TITLE="Shortcuts"
   M_SHORTCUTS="With the mirror window in front (left ⌥ works instead of ⌘ too):
 
@@ -665,6 +667,44 @@ pick_for_commands() {
 
 # ───────────────────────── Main ─────────────────────────
 
+# Files dropped on a mirror window (the side panel catches the drop and calls this):
+# APKs are installed, everything else is copied to the phone's Download folder.
+# Progress goes to a file the panel reads ("name|bytes done|bytes total|number|count"; total 0 =
+# unknown, as for an install); the panel cancels by sending this script SIGTERM.
+transfer_files() {
+  local serial="$1" name="$2" prog="$3" f out n=0 count base size total pid dest; shift 3
+  count=$#
+  trap '[ -n "$pid" ] && kill "$pid" 2>/dev/null; [ -n "$dest" ] && adb -s "$serial" shell rm -f "\"$dest\"" </dev/null >/dev/null 2>&1; exit 143' TERM
+  for f in "$@"; do
+    [ -e "$f" ] || continue
+    n=$((n + 1)); base=$(basename "$f"); out=$(mktemp)
+    case "$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')" in
+      *.apk)
+        printf '%s|0|0|%s|%s\n' "$base" "$n" "$count" > "$prog"
+        adb -s "$serial" install -r -d "$f" </dev/null >"$out" 2>&1 & pid=$!
+        wait "$pid"; local rc=$?; pid=""
+        if [ $rc = 0 ] && grep -q Success "$out"; then notify "$(fmt "$M_APK_OK" "$base")" "$name"
+        else alert "$M_APK_FAIL $base
+$(tail -3 "$out")"; fi ;;
+      *)
+        total=$(stat -f %z "$f" 2>/dev/null || echo 0); dest="/sdcard/Download/$base"
+        printf '%s|0|%s|%s|%s\n' "$base" "$total" "$n" "$count" > "$prog"
+        adb -s "$serial" push "$f" /sdcard/Download/ </dev/null >"$out" 2>&1 & pid=$!
+        while kill -0 "$pid" 2>/dev/null; do
+          size=$(adb -s "$serial" shell stat -c %s "\"$dest\"" </dev/null 2>/dev/null | tr -d '\r')
+          case "$size" in ''|*[!0-9]*) size=0 ;; esac
+          printf '%s|%s|%s|%s|%s\n' "$base" "$size" "$total" "$n" "$count" > "$prog"
+          sleep 0.3
+        done
+        wait "$pid"; local rc2=$?; pid=""; dest=""
+        if [ $rc2 = 0 ]; then notify "$(fmt "$M_PUSH_OK" "$base")" "$name"
+        else alert "$M_PUSH_FAIL $base
+$(tail -3 "$out")"; fi ;;
+    esac
+    rm -f "$out"
+  done
+}
+
 # Side panel buttons: mirrorbay.sh --action <serial> <action>  (no network scan, fast)
 if [ "$1" = "--action" ]; then
   serial="$2"
@@ -690,6 +730,12 @@ if [ "$1" = "--action" ]; then
     menu)       command_menu "$serial" "$n" ;;
   esac
   exit 0
+fi
+
+if [ "$1" = "--drop" ]; then
+  serial="$2"; prog="$3"; shift 3
+  IFS=$'\t' read -r _ _ n _ <<< "$(device_line "$serial")"
+  transfer_files "$serial" "$n" "$prog" "$@"; exit 0
 fi
 
 # Dock menu (MirrorBay app): quick modes without dialogs

@@ -56,6 +56,16 @@ To give the app to someone without building it on their Mac, run `./install.sh -
 
 The apps are signed ad hoc. If macOS blocks the first launch, open **System Settings → Privacy & Security → Open Anyway** (before macOS 15: right-click the app → **Open**). If the side panel doesn't appear, run `xattr -cr /Applications/MirrorBay.app` (use the path where you put the app).
 
+### Windows (preview)
+
+The Windows version is a separate app (in `windows/`) for Windows 10 and 11, 64-bit. It lives in the notification area next to the clock instead of a Dock: click the icon to show your mirrors or pick devices, right-click it for the device menu, commands, wireless switching and pairing.
+
+- Unzip `MirrorBay-Windows-<version>.zip` and run `MirrorBay.exe`; nothing to install. If scrcpy is missing, it offers to download the official release (adb included).
+- The app isn't signed, so SmartScreen may warn on the first launch: **More info → Run anyway**.
+- If a phone doesn't show up over USB, install the phone maker's USB driver.
+- Same side panel and commands as on the Mac. Differences: minimized windows stay in the taskbar, shortcuts use Alt instead of ⌘, files dropped on a window are handled by scrcpy itself (no progress box), and settings live in `%APPDATA%\MirrorBay`.
+- Build it yourself with the [.NET 10 SDK](https://dotnet.microsoft.com/download) or later, on Windows (Git Bash), macOS or Linux: `windows/build.sh`
+
 ### Usage
 
 | | |
@@ -159,6 +169,16 @@ MirrorBay'i açınca cihazlar yansıtılır. Tek cihaz varsa hemen açar; zaten 
 Uygulamayı birine onun Mac'inde derlemeden vermek için `./install.sh --zip` çalıştırıp `build/MirrorBay-<sürüm>.zip` dosyasını gönder (Apple Silicon ve Intel, macOS 13+). MirrorBay ilk açılışta scrcpy ve adb'yi kurmayı önerir.
 
 Uygulamalar ad-hoc imzalıdır. macOS ilk açılışı engellerse **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** (macOS 15 öncesinde: uygulamaya sağ tıkla → **Aç**). Yan panel çıkmazsa `xattr -cr /Applications/MirrorBay.app` çalıştır (uygulamayı koyduğun yolu yaz).
+
+### Windows (önizleme)
+
+Windows sürümü ayrı bir uygulamadır (`windows/` klasöründe); 64 bit Windows 10 ve 11'de çalışır. Dock yerine saatin yanındaki bildirim alanında durur: simgeye tıklayınca yansıtma pencereleri öne gelir ya da cihaz seçersin; sağ tıklayınca cihaz menüsü, komutlar, kablosuza geçirme ve eşleştirme açılır.
+
+- `MirrorBay-Windows-<sürüm>.zip` dosyasını aç ve `MirrorBay.exe`'yi çalıştır; kurulum yok. scrcpy eksikse resmi sürümünü (adb dahil) indirmeyi önerir.
+- Uygulama imzalı değil, bu yüzden SmartScreen ilk açılışta uyarabilir: **Ek bilgi → Yine de çalıştır**.
+- Telefon USB'den görünmüyorsa telefon üreticisinin USB sürücüsünü kur.
+- Yan panel ve komutlar Mac'tekiyle aynı. Farklar: küçültülen pencereler görev çubuğunda kalır, kısayollarda ⌘ yerine Alt kullanılır, pencereye bırakılan dosyaları doğrudan scrcpy aktarır (ilerleme kutusu yok) ve ayarlar `%APPDATA%\MirrorBay` altındadır.
+- Kendin derlemek için [.NET 10 SDK](https://dotnet.microsoft.com/download) ya da üstü yeterli; Windows (Git Bash), macOS veya Linux'ta: `windows/build.sh`
 
 ### Kullanım
 

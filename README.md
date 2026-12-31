@@ -56,7 +56,7 @@ To give the app to someone without building it on their Mac, run `./install.sh -
 
 The apps are signed ad hoc. If macOS blocks the first launch, open **System Settings → Privacy & Security → Open Anyway** (before macOS 15: right-click the app → **Open**). If the side panel doesn't appear, run `xattr -cr /Applications/MirrorBay.app` (use the path where you put the app).
 
-### Windows (preview)
+### Windows
 
 The Windows version is a separate app (in `windows/`) for Windows 10 and 11, 64-bit. It lives in the notification area next to the clock instead of a Dock: click the icon to show your mirrors or pick devices, right-click it for the device menu, commands, wireless switching and pairing.
 
@@ -170,7 +170,7 @@ Uygulamayı birine onun Mac'inde derlemeden vermek için `./install.sh --zip` ç
 
 Uygulamalar ad-hoc imzalıdır. macOS ilk açılışı engellerse **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** (macOS 15 öncesinde: uygulamaya sağ tıkla → **Aç**). Yan panel çıkmazsa `xattr -cr /Applications/MirrorBay.app` çalıştır (uygulamayı koyduğun yolu yaz).
 
-### Windows (önizleme)
+### Windows
 
 Windows sürümü ayrı bir uygulamadır (`windows/` klasöründe); 64 bit Windows 10 ve 11'de çalışır. Dock yerine saatin yanındaki bildirim alanında durur: simgeye tıklayınca yansıtma pencereleri öne gelir ya da cihaz seçersin; sağ tıklayınca cihaz menüsü, komutlar, kablosuza geçirme ve eşleştirme açılır.
 
